@@ -29,5 +29,5 @@ The complete list of Rust dependencies and their licenses can be produced with
 `cargo deny list` or `cargo metadata`; CI checks that every dependency uses a
 license allowed in `deny.toml`.
 
-The Apache License 2.0 is available at <https://www.apache.org/licenses/LICENSE-2.0>,
+The Apache License 2.0 is available at <https://opensource.org/license/apache-2.0>,
 the MIT License at <https://opensource.org/license/mit>.
