@@ -58,7 +58,9 @@ its own.
 
 ## Requirements
 
-- Windows 10 or 11, or Linux with X11 or Wayland.
+- Windows 10 or 11 (64-bit), or 64-bit Linux with X11 or Wayland and glibc 2.35 or
+  newer (Ubuntu 22.04, Debian 12, Fedora 36 and later). Nothing else to install:
+  the setup file carries everything Clichat needs.
 - [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in. Clichat checks for it and explains what to do if it is missing.
 
 ## Install
@@ -91,7 +93,17 @@ It installs to `~/.local/opt/clichat`, adds a menu entry, and links a `clichat`
 command into `~/.local/bin`.
 
 Running setup again updates Clichat in place and keeps your choices. If any step
-fails, everything it changed is undone.
+fails, everything it changed is undone. Setup checks every file it writes against
+its SHA-256, and when Clichat is already installed it checks those files first and
+repairs any that are missing or damaged.
+
+### Updates
+
+Clichat asks GitHub for a newer version now and then and, if there is one, shows
+a banner: **Update**, **What's new** or **Skip this version**. Nothing is
+downloaded until you press Update; the download is checked against the release's
+size and SHA-256 before it runs, and Clichat reopens on the new version. You can
+turn the check off in **Settings › Check for updates**.
 
 **Checking the download** (optional): every release lists the SHA-256 of each
 file in `SHA256SUMS.txt`. Compare it with yours:
