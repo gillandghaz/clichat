@@ -546,6 +546,7 @@ pub(super) fn fix_button(f: Fix, id: SharedString, primary: bool, cx: &mut Conte
         Fix::ChooseFolder => "Choose folder".into(),
         Fix::OpenUrl { label, .. } => (*label).into(),
         Fix::Update => "Update".into(),
+        Fix::RestartToUpdate => "Restart now".into(),
         Fix::ReleaseNotes => "What's new".into(),
         Fix::SkipUpdate => "Skip this version".into(),
     };

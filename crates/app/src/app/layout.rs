@@ -1251,21 +1251,120 @@ impl ChatApp {
 
     /// The terminal-style mode note: whether Clichat will keep going by itself.
     fn auto_continue_label(&self, c: Palette) -> Stateful<Div> {
-        let on = !self.settings.no_auto_continue;
+        let (text, color, why) = if self.settings.no_auto_continue {
+            ("auto-continue off", c.warn, "Turned off in Settings")
+        } else if self.auto_paused {
+            ("auto-continue paused (resumes when you send)", c.ink3, "Paused with Esc; your next message turns it back on")
+        } else {
+            ("auto-continue on (esc to pause)", c.ink3, "Continues by itself when a usage limit resets or the connection comes back")
+        };
+        div().id("auto-continue-mode").flex_none().text_size(px(11.5)).text_color(color).tooltip(tip(why, &[])).child(text)
+    }
+
+    /// Settings' update button: check, then Update / Not now, like a game launcher.
+    fn update_row(&self, c: Palette, cx: &mut Context<Self>) -> Div {
+        let spin = |id: &'static str| {
+            icon("retry", c.accent).size(px(15.)).with_animation(id, Animation::new(Duration::from_millis(900)).repeat(), |s, d| {
+                s.with_transformation(Transformation::rotate(percentage(d)))
+            })
+        };
+        let (icon_el, title, sub, busy): (AnyElement, String, String, bool) = match &self.update_ui {
+            UpdateUi::Idle => (
+                icon("download", c.ink3).size(px(15.)).into_any_element(),
+                "Check for updates".into(),
+                format!("Version {}", update::VERSION),
+                false,
+            ),
+            UpdateUi::Checking => (spin("upd-check").into_any_element(), "Checking for updates…".into(), String::new(), true),
+            UpdateUi::UpToDate => (
+                icon("check", c.ok).size(px(15.)).into_any_element(),
+                "You're up to date".into(),
+                format!("Version {}", update::VERSION),
+                false,
+            ),
+            UpdateUi::Available(v, have) => (
+                icon("download", c.accent).size(px(15.)).into_any_element(),
+                format!("Version {v} is available"),
+                format!("You have {have}"),
+                false,
+            ),
+            UpdateUi::Installing(v) => {
+                (spin("upd-install").into_any_element(), format!("Downloading {v}…"), "And checking it".into(), true)
+            }
+            UpdateUi::Ready(v) => (
+                icon("check", c.ok).size(px(15.)).into_any_element(),
+                format!("Version {v} is ready"),
+                "Restart Clichat to finish updating".into(),
+                false,
+            ),
+            UpdateUi::Failed(_) => (
+                icon("alert", c.warn).size(px(15.)).into_any_element(),
+                "Couldn't check for updates".into(),
+                "Click to try again".into(),
+                false,
+            ),
+        };
+        let available = matches!(self.update_ui, UpdateUi::Available(..));
+        let ready = matches!(self.update_ui, UpdateUi::Ready(_));
+        let clickable = !busy && !available && !ready;
+        let tooltip = match &self.update_ui {
+            UpdateUi::Failed(why) => Some(why.clone()),
+            _ => None,
+        };
+        let head = div()
+            .id("updates")
+            .flex()
+            .items_start()
+            .gap_2p5()
+            .px_2()
+            .py_1p5()
+            .rounded(px(7.))
+            .when(clickable, |d| d.cursor_pointer().hover(|d| d.bg(c.hover)))
+            .when_some(tooltip, |d, t| d.tooltip(tip(t, &[])))
+            .child(div().pt(px(2.)).child(icon_el))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                    .when(!sub.is_empty(), |d| d.child(div().text_size(px(11.5)).text_color(c.ink3).child(sub))),
+            )
+            .when(clickable, |d| d.on_click(cx.listener(|this, _, _, cx| this.check_update_now(cx))));
         div()
-            .id("auto-continue-mode")
-            .flex_none()
-            .text_size(px(11.5))
-            .text_color(if on { c.ink3 } else { c.warn })
-            .tooltip(tip(
-                if on {
-                    "Continues by itself when a usage limit resets or the connection comes back. Turn it off in Settings."
-                } else {
-                    "Won't continue by itself after a limit or a connection problem. Turn it on in Settings."
-                },
-                &[],
-            ))
-            .child(if on { "auto-continue on" } else { "auto-continue off" })
+            .flex()
+            .flex_col()
+            .child(head)
+            .when(ready, |d| {
+                d.child(
+                    div().flex().pl(px(33.)).pb_1p5().child(
+                        Button::new("upd-restart")
+                            .primary()
+                            .xsmall()
+                            .label("Restart now")
+                            .on_click(cx.listener(|this, _, _, cx| this.restart_to_update(cx))),
+                    ),
+                )
+            })
+            .when(available, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .gap_1p5()
+                        .pl(px(33.))
+                        .pb_1p5()
+                        .child(
+                            Button::new("upd-now")
+                                .primary()
+                                .xsmall()
+                                .label("Update")
+                                .on_click(cx.listener(|this, _, _, cx| this.install_update(cx))),
+                        )
+                        .child(Button::new("upd-later").ghost().xsmall().label("Not now").on_click(cx.listener(|this, _, _, cx| {
+                            this.update_ui = UpdateUi::Idle;
+                            cx.notify();
+                        }))),
+                )
+            })
     }
 
     fn render_composer(&self, c: Palette, cx: &mut Context<Self>) -> Div {
@@ -1507,7 +1606,7 @@ impl ChatApp {
                             "notify".into(),
                             "bell",
                             "Notify me".into(),
-                            "When Claude finishes or needs an answer while Clichat is in the background".into(),
+                            "When Claude finishes or needs you".into(),
                             !self.settings.quiet,
                             false,
                             c,
@@ -1524,7 +1623,7 @@ impl ChatApp {
                             "auto-continue".into(),
                             "retry",
                             "Continue automatically".into(),
-                            "When a usage limit resets or the connection comes back, like the terminal".into(),
+                            "After a limit or dropped connection".into(),
                             !self.settings.no_auto_continue,
                             false,
                             c,
@@ -1539,28 +1638,7 @@ impl ChatApp {
                         })),
                     )
                     .child(div().mt_1().pt_1p5().border_t_1().border_color(c.line2).child(title("Updates")))
-                    .child(
-                        self.option_row(
-                            "updates".into(),
-                            "download",
-                            "Check for updates".into(),
-                            "Ask GitHub now and then; nothing is installed until you press Update".into(),
-                            !self.settings.no_update_checks,
-                            false,
-                            c,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.settings.no_update_checks = !this.settings.no_update_checks;
-                            this.settings.save();
-                            if this.settings.no_update_checks {
-                                this.new_release = None;
-                                this.clear_banner("update");
-                            } else {
-                                this.update_checked = None;
-                            }
-                            cx.notify();
-                        })),
-                    )
+                    .child(self.update_row(c, cx))
                     .child(div().mt_1().pt_1p5().border_t_1().border_color(c.line2).child(title("Theme")))
                     .child(
                         self.option_row("theme-light".into(), "sun", "Light".into(), String::new(), !dark, false, c)

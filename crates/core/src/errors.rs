@@ -108,8 +108,10 @@ pub enum Fix {
         label: &'static str,
         url: &'static str,
     },
-    /// Download, verify and install the offered version.
+    /// Download and verify the offered version.
     Update,
+    /// Close Clichat and install the downloaded version.
+    RestartToUpdate,
     /// Open the offered version's release notes.
     ReleaseNotes,
     /// Don't offer this version again.

@@ -76,6 +76,20 @@ pub(super) struct Resume {
     pub(super) limit: bool,
 }
 
+/// The Settings update button, like a game launcher's: checking, the result,
+/// then installing.
+#[derive(Clone, PartialEq)]
+pub(super) enum UpdateUi {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(String, String),
+    Installing(String),
+    /// Downloaded and checked; installs when Clichat restarts.
+    Ready(String),
+    Failed(String),
+}
+
 /// Waits between automatic attempts after connection or server failures.
 const RESUME_WAITS: [i64; 5] = [10, 30, 60, 120, 300];
 
@@ -112,6 +126,11 @@ pub struct ChatApp {
     update_checked: Option<Instant>,
     /// The CLI's own retry in progress.
     retry: Option<Retry>,
+    pub(super) update_ui: UpdateUi,
+    /// The checked setup file waiting for a restart.
+    ready_setup: Option<std::path::PathBuf>,
+    /// Esc paused auto-continue; the next message you send turns it back on.
+    pub(super) auto_paused: bool,
     /// The automatic continue planned after a failed turn.
     pub(super) resume: Option<Resume>,
     resume_attempts: u32,
@@ -196,6 +215,9 @@ impl ChatApp {
             new_release: None,
             update_checked: None,
             retry: None,
+            update_ui: UpdateUi::Idle,
+            ready_setup: None,
+            auto_paused: false,
             resume: None,
             resume_attempts: 0,
             session: OpenSession::default(),
@@ -370,6 +392,16 @@ impl ChatApp {
             };
             self.open_popup(kind, point(px(x), px(y)), cx);
         }
+        // CHAT_TEST_CHECK=1: press Settings' "Check for updates" at start.
+        if std::env::var("CHAT_TEST_CHECK").is_ok() {
+            self.check_update_now(cx);
+        }
+        // CHAT_TEST_READY=<version>: pretend an update was downloaded and checked.
+        if let Ok(v) = std::env::var("CHAT_TEST_READY") {
+            self.ready_setup = Some(std::env::temp_dir().join("clichat-test-setup.exe"));
+            self.update_ui = UpdateUi::Ready(v.clone());
+            self.ask_restart(&v);
+        }
         // CHAT_TEST_FIND=<query>: open the find bar with a query (after CHAT_TEST_OPEN loads).
         if let Ok(q) = std::env::var("CHAT_TEST_FIND") {
             cx.spawn_in(window, async move |this, cx| {
@@ -450,7 +482,8 @@ impl ChatApp {
         if old(self.usage_checked, if active { 120 } else { 600 }) || (reset_passed && old(self.usage_checked, 60)) {
             self.refresh_usage(cx);
         }
-        if old(self.update_checked, 6 * 3600) {
+        // Once per launch; the Settings button checks again on demand.
+        if self.update_checked.is_none() {
             self.check_update(cx);
         }
         // Keeps the "resets in …" countdowns current.
@@ -459,13 +492,10 @@ impl ChatApp {
 
     /* ---------------------------------------------------------- updates */
 
-    /// Asks GitHub whether a newer Clichat exists, unless that is turned off.
+    /// Asks GitHub whether a newer Clichat exists, once when Clichat opens.
     /// Nothing is downloaded until the person presses Update.
     fn check_update(&mut self, cx: &mut Context<Self>) {
         self.update_checked = Some(Instant::now());
-        if self.settings.no_update_checks {
-            return;
-        }
         // Development builds only ask when testing, as CHAT_TEST_UPDATE=<pretend installed version>.
         #[cfg(debug_assertions)]
         let current = match std::env::var("CHAT_TEST_UPDATE") {
@@ -490,6 +520,42 @@ impl ChatApp {
         .detach();
     }
 
+    /// The Settings button: check now, whatever was skipped, and show the
+    /// result in place.
+    pub(super) fn check_update_now(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.update_ui, UpdateUi::Checking | UpdateUi::Installing(_) | UpdateUi::Ready(_)) {
+            return;
+        }
+        self.update_ui = UpdateUi::Checking;
+        cx.notify();
+        #[cfg(debug_assertions)]
+        let current = std::env::var("CHAT_TEST_UPDATE").unwrap_or_else(|_| update::VERSION.to_string());
+        #[cfg(not(debug_assertions))]
+        let current = update::VERSION.to_string();
+        let task = cx.background_spawn(async move {
+            // A short pause so the check reads as one, even on a fast connection.
+            std::thread::sleep(Duration::from_millis(700));
+            update::check_against(&current).map(|r| (r, current))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.update_ui = match result {
+                    Ok((Some(r), current)) => {
+                        let v = r.version.clone();
+                        this.new_release = Some(r);
+                        UpdateUi::Available(v, current)
+                    }
+                    Ok((None, _)) => UpdateUi::UpToDate,
+                    Err(why) => UpdateUi::Failed(why),
+                };
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn offer_update(&mut self, r: Release, current: &str) {
         self.set_banner(Banner {
             key: "update",
@@ -503,17 +569,11 @@ impl ChatApp {
 
     /// Update: download the setup file, check its size and SHA-256 against the
     /// release, start it in update mode and close; it reopens Clichat.
-    fn install_update(&mut self, cx: &mut Context<Self>) {
+    /// Downloads and checks the new version in the background (Claude can keep
+    /// working), then asks to restart.
+    pub(super) fn install_update(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.new_release.clone() else { return };
-        if self.running {
-            self.set_banner(Banner {
-                key: "update",
-                bad: false,
-                icon: "download",
-                text: format!("Clichat {} is ready. Let Claude finish (or stop it), then press Update.", r.version),
-                fixes: vec![Fix::Update, Fix::ReleaseNotes],
-            });
-            cx.notify();
+        if matches!(self.update_ui, UpdateUi::Installing(_) | UpdateUi::Ready(_)) {
             return;
         }
         self.set_banner(Banner {
@@ -523,14 +583,18 @@ impl ChatApp {
             text: format!("Downloading Clichat {} and checking it…", r.version),
             fixes: vec![],
         });
+        self.update_ui = UpdateUi::Installing(r.version.clone());
         cx.notify();
-        let task = cx.background_spawn(async move { update::download(&r).and_then(|setup| update::start_setup(&setup)) });
+        let version = r.version.clone();
+        let task = cx.background_spawn(async move { update::download(&r) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| match result {
-                Ok(()) => {
-                    this.stop_process();
-                    cx.quit();
+                Ok(setup) => {
+                    this.ready_setup = Some(setup);
+                    this.update_ui = UpdateUi::Ready(version.clone());
+                    this.ask_restart(&version);
+                    cx.notify();
                 }
                 Err(why) => {
                     this.set_banner(Banner {
@@ -540,12 +604,57 @@ impl ChatApp {
                         text: format!("The update didn't finish. {why}"),
                         fixes: vec![Fix::Update, Fix::ReleaseNotes],
                     });
+                    this.update_ui = UpdateUi::Failed(why);
                     cx.notify();
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    fn ask_restart(&mut self, version: &str) {
+        self.set_banner(Banner {
+            key: "update",
+            bad: false,
+            icon: "check",
+            text: format!("Clichat {version} is ready. Restart Clichat to finish updating."),
+            fixes: vec![Fix::RestartToUpdate],
+        });
+    }
+
+    /// Closes Clichat and lets setup install the checked version and reopen it.
+    pub(super) fn restart_to_update(&mut self, cx: &mut Context<Self>) {
+        let Some(setup) = self.ready_setup.clone() else { return };
+        if self.running {
+            self.set_banner(Banner {
+                key: "update",
+                bad: false,
+                icon: "check",
+                text: "Claude is still working. Let it finish (or press Esc), then restart.".into(),
+                fixes: vec![Fix::RestartToUpdate],
+            });
+            cx.notify();
+            return;
+        }
+        match update::start_setup(&setup) {
+            Ok(()) => {
+                self.stop_process();
+                cx.quit();
+            }
+            Err(why) => {
+                self.ready_setup = None;
+                self.update_ui = UpdateUi::Failed(why.clone());
+                self.set_banner(Banner {
+                    key: "update",
+                    bad: true,
+                    icon: "alert",
+                    text: format!("The update didn't start. {why}"),
+                    fixes: vec![Fix::Update, Fix::ReleaseNotes],
+                });
+                cx.notify();
+            }
+        }
     }
 
     /// Reads plan usage with the CLI's local `/usage` (no tokens used).
@@ -1142,6 +1251,7 @@ impl ChatApp {
     /// automatic continue.
     fn dispatch(&mut self, q: Queued, cx: &mut Context<Self>) {
         self.resume = None;
+        self.auto_paused = false;
         self.conv.add_user(&q.text, q.names, q.image_count);
         self.deliver(q.msg, cx);
     }
@@ -1231,7 +1341,7 @@ impl ChatApp {
             self.resume_attempts = 0;
             return;
         }
-        if self.conv.interrupted || self.settings.no_auto_continue {
+        if self.conv.interrupted || self.settings.no_auto_continue || self.auto_paused {
             return;
         }
         let kind = self.conv.items.iter().rev().find_map(|it| match it {
@@ -1308,8 +1418,9 @@ impl ChatApp {
 
     fn stop(&mut self, _: &StopClaude, _: &mut Window, cx: &mut Context<Self>) {
         if !self.running {
-            // Esc also cancels an automatic continue that is counting down.
-            if self.resume.is_some() {
+            // Esc pauses auto-continue (and cancels a countdown) until you send a message.
+            if !self.settings.no_auto_continue {
+                self.auto_paused = true;
                 self.cancel_resume(cx);
             }
             return;
@@ -1350,6 +1461,7 @@ impl ChatApp {
             Fix::ChooseFolder => self.choose_folder(cx),
             Fix::OpenUrl { url, .. } => cx.open_url(url),
             Fix::Update => self.install_update(cx),
+            Fix::RestartToUpdate => self.restart_to_update(cx),
             Fix::ReleaseNotes => {
                 if let Some(r) = &self.new_release {
                     cx.open_url(&r.page);

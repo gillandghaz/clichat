@@ -8,9 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- "auto-continue on" next to the background-task line, like the terminal's mode
-  notes, and a "Continue automatically" switch in Settings.
+- "auto-continue on (esc to pause)" next to the background-task line, like the
+  terminal's mode notes, and a "Continue automatically" switch in Settings.
+  Esc pauses it until you send your next message.
 - A note in the chat when a background shell or agent finishes, fails or stops.
+- **Settings › Check for updates** checks on demand, with a spinner, then
+  offers **Update** and **Not now**.
+
+### Changed
+
+- Update checks happen once each time Clichat opens; the switch to turn them
+  off is gone.
+- **Update** now downloads and checks the new version while you keep working,
+  then asks you to restart: **Restart now**, or close the notice and restart
+  later from Settings.
+- Shorter descriptions in Settings.
 
 ### Fixed
 

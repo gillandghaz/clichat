@@ -41,8 +41,6 @@ pub struct Settings {
     pub sidebar_hidden: bool,
     /// No desktop notifications.
     pub quiet: bool,
-    /// Never ask GitHub for a newer version.
-    pub no_update_checks: bool,
     /// Don't continue by itself after a usage limit or a connection problem.
     pub no_auto_continue: bool,
     /// A version the person chose to skip; it is not offered again.

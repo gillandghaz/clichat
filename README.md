@@ -99,11 +99,13 @@ repairs any that are missing or damaged.
 
 ### Updates
 
-Clichat asks GitHub for a newer version now and then and, if there is one, shows
-a banner: **Update**, **What's new** or **Skip this version**. Nothing is
-downloaded until you press Update; the download is checked against the release's
-size and SHA-256 before it runs, and Clichat reopens on the new version. You can
-turn the check off in **Settings › Check for updates**.
+Each time Clichat opens it asks GitHub for a newer version and, if there is one,
+shows a banner: **Update**, **What's new** or **Skip this version**. To check
+again later, press **Settings › Check for updates**. Nothing is downloaded until
+you press Update. The download is checked against the release's size and
+SHA-256 while you keep working; then Clichat asks you to restart. Press
+**Restart now**, or close the notice and restart from Settings when it suits
+you. Clichat reopens on the new version.
 
 **Checking the download** (optional): every release lists the SHA-256 of each
 file in `SHA256SUMS.txt`. Compare it with yours:
