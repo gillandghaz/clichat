@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format follows
   5:10pm"), couldn't read that reset time, and only planned to continue when
   the CLI marked the turn as failed. When no reset time can be read, it now
   looks again every 15 minutes.
+- If the Claude Code process stops mid-turn (for example when the connection
+  drops), Clichat now plans to continue as it does for other connection
+  problems.
 
 ### Changed
 

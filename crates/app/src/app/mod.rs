@@ -837,6 +837,9 @@ impl ChatApp {
                     self.conv.add_error(errors::explain(kind, tail));
                     self.running = false;
                     self.status.clear();
+                    self.retry = None;
+                    // The CLI died mid-turn (often when the connection dropped): continue later too.
+                    self.plan_resume(true, cx);
                 }
             }
         }
