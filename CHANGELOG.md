@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-04-11
+
 ### Added
 
 - "auto-continue on (esc to pause)" next to the background-task line, like the
@@ -115,7 +117,8 @@ Rust with GPUI, for Windows and Linux.
 - Clichat is free software under the GNU General Public License, version 3 or
   later. Contributions are welcome; see CONTRIBUTING.md.
 
-[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/gillandghaz/clichat/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/gillandghaz/clichat/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/gillandghaz/clichat/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/gillandghaz/clichat/releases/tag/v0.2.0
