@@ -50,9 +50,7 @@ jobs:
         run: |
           need=$(objdump -T dist/clichat-setup-*-linux-x86_64 | grep -o "GLIBC_[0-9.]*" | sort -V | tail -n 1)
           echo "Needs $need"
-          [ "$(printf "%s
-GLIBC_2.35
-" "$need" | sort -V | tail -n 1)" = "GLIBC_2.35" ] || { echo "Needs a newer glibc than 2.35"; exit 1; }
+          printf '%s\n%s\n' "$need" GLIBC_2.35 | sort -V -C || { echo "Needs a newer glibc than 2.35"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: linux
