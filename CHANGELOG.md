@@ -6,12 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-04-07
+
 ### Fixed
 
 - A message sent with Ctrl+Enter now joins the chat when Claude actually reads
   it (shown as "Sent" until then), so the replies under it are its replies.
   Before, it appeared where it was typed, above the answer Claude was still
   writing to the previous message, which looked like a doubled reply.
+
+### Changed
+
+- The status line and the rows under it sit a little higher above the message
+  box.
 
 ## [0.2.1] - 2027-04-03
 
@@ -74,6 +81,7 @@ Rust with GPUI, for Windows and Linux.
 - Clichat is free software under the GNU General Public License, version 3 or
   later. Contributions are welcome; see CONTRIBUTING.md.
 
-[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/gillandghaz/clichat/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/gillandghaz/clichat/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/gillandghaz/clichat/releases/tag/v0.2.0
