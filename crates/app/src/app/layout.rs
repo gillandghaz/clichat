@@ -1027,7 +1027,7 @@ impl ChatApp {
     /// what Claude is doing, for how long and how many tokens so far, then
     /// the messages waiting their turn.
     fn render_progress(&self, c: Palette, cx: &mut Context<Self>) -> Div {
-        let mut col = div().max_w(px(COLUMN)).w_full().mx_auto().flex().flex_col().gap_1().pb_1p5();
+        let mut col = div().max_w(px(COLUMN)).w_full().mx_auto().flex().flex_col().gap_1().pb(px(10.)); // a little air above the message box
         let background = self.conv.background_summary();
         if self.running {
             let ms = self.turn_started.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
