@@ -20,6 +20,24 @@ pub struct ToolCall {
     pub elapsed: Option<u64>,
 }
 
+/// What kind of work a CLI task is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskKind {
+    Shell,
+    Agent,
+    Other,
+}
+
+/// Work the CLI runs alongside Claude (a shell, an agent…), from its start
+/// until the CLI reports it finished.
+#[derive(Clone, Debug)]
+pub struct Task {
+    pub id: String,
+    pub kind: TaskKind,
+    pub description: String,
+    tool_use_id: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PermissionKind {
     Tool,
@@ -81,6 +99,8 @@ pub struct Conversation {
     msg_tokens: Option<u64>,
     msg_chars: usize,
     msg_thinking: u64,
+    /// Tasks the CLI has started and not yet finished.
+    pub tasks: Vec<Task>,
 }
 
 /// 1234 → "1.2k", like the terminal's token counter.
@@ -188,6 +208,41 @@ impl Conversation {
     /// (about 4 characters per token, plus the CLI's thinking estimate).
     pub fn output_tokens(&self) -> u64 {
         self.turn_tokens + self.msg_tokens.unwrap_or((self.msg_chars / 4) as u64 + self.msg_thinking)
+    }
+
+    /// Tasks running in the background: everything except the tool call
+    /// Claude is waiting on right now, which its own row already shows.
+    pub fn background_tasks(&self) -> Vec<&Task> {
+        self.tasks
+            .iter()
+            .filter(|t| {
+                let waiting = t.tool_use_id.as_deref().and_then(|id| self.tool(id)).is_some_and(|c| c.result.is_none());
+                !waiting
+            })
+            .collect()
+    }
+
+    /// "2 shells", "1 agent", "2 shells and 1 agent", or None.
+    pub fn background_summary(&self) -> Option<String> {
+        let bg = self.background_tasks();
+        let count = |k: TaskKind| bg.iter().filter(|t| t.kind == k).count();
+        let part = |n: usize, one: &str, many: &str| (n > 0).then(|| format!("{n} {}", if n == 1 { one } else { many }));
+        let parts: Vec<String> = [
+            part(count(TaskKind::Shell), "shell", "shells"),
+            part(count(TaskKind::Agent), "agent", "agents"),
+            part(count(TaskKind::Other), "task", "tasks"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!parts.is_empty()).then(|| parts.join(" and "))
+    }
+
+    fn tool(&self, id: &str) -> Option<&ToolCall> {
+        self.items.iter().rev().find_map(|it| match it {
+            Item::Activity(tools) => tools.iter().find(|t| t.id == id),
+            _ => None,
+        })
     }
 
     /// Closes the streaming message's count before the next one starts.
@@ -399,6 +454,29 @@ impl Conversation {
                 Some("compact_boundary") => self.items.push(Item::Divider("Older messages were summarised".into())),
                 Some("status") if ev["status"] == "compacting" => out.push(Signal::Status("Summarising the chat".into())),
                 Some("status") if ev["status"] == "requesting" => out.push(Signal::Status("Waiting for Claude".into())),
+                Some("task_started") => {
+                    if let Some(id) = ev["task_id"].as_str()
+                        && !self.tasks.iter().any(|t| t.id == id)
+                    {
+                        let kind = match ev["task_type"].as_str().unwrap_or("") {
+                            "local_bash" => TaskKind::Shell,
+                            t if t.ends_with("agent") || t == "in_process_teammate" => TaskKind::Agent,
+                            _ => TaskKind::Other,
+                        };
+                        self.tasks.push(Task {
+                            id: id.to_string(),
+                            kind,
+                            description: ev["description"].as_str().unwrap_or("").to_string(),
+                            tool_use_id: ev["tool_use_id"].as_str().map(String::from),
+                        });
+                    }
+                }
+                Some("task_notification") => {
+                    let done = matches!(ev["status"].as_str(), Some("completed" | "failed" | "killed" | "stopped" | "cancelled"));
+                    if done && let Some(id) = ev["task_id"].as_str() {
+                        self.tasks.retain(|t| t.id != id);
+                    }
+                }
                 Some("thinking_tokens") if parent.is_none() => {
                     if let Some(n) = ev["estimated_tokens"].as_u64() {
                         self.msg_thinking = n;
@@ -676,6 +754,23 @@ mod tests {
         assert_eq!(s, vec![Signal::Status("Running Bash · cargo test".into())]);
         c.apply(&json!({"type":"tool_progress","tool_use_id":"t1","tool_name":"Bash","elapsed_time_seconds":7}));
         assert_eq!(rows(&c)[0].elapsed, Some(7));
+    }
+
+    #[test]
+    fn counts_background_tasks_until_they_finish() {
+        let mut c = Conversation::default();
+        // A shell Claude waits on (its row has no result yet) isn't "background".
+        c.apply(&json!({"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 9"}}]}}));
+        c.apply(&json!({"type":"system","subtype":"task_started","task_id":"a","tool_use_id":"t1","task_type":"local_bash","description":"Sleep"}));
+        assert_eq!(c.background_summary(), None);
+        // Two shells left running in the background, and an agent.
+        c.apply(&json!({"type":"system","subtype":"task_started","task_id":"b","tool_use_id":"t2","task_type":"local_bash","description":"Dev server"}));
+        c.apply(&json!({"type":"system","subtype":"task_started","task_id":"c","task_type":"local_bash","description":"Watcher"}));
+        c.apply(&json!({"type":"system","subtype":"task_started","task_id":"d","task_type":"local_agent","description":"Review"}));
+        assert_eq!(c.background_summary().as_deref(), Some("2 shells and 1 agent"));
+        c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"c","status":"completed"}));
+        c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"d","status":"killed"}));
+        assert_eq!(c.background_summary().as_deref(), Some("1 shell"));
     }
 
     #[test]

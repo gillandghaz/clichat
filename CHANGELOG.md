@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
   many output tokens so far. The turn summary now includes the token count.
 - Tool rows appear as soon as Claude starts a tool call, with a stopwatch while
   the tool runs.
+- Shells and agents left running in the background are counted in the status
+  line, and after the turn as "2 shells still running", until they finish.
 - Keep typing while Claude works: Enter queues the message and sends it when
   Claude finishes; Ctrl+Enter (or "Send now" on a queued message) gives it to
   Claude at its next step, as the terminal does.

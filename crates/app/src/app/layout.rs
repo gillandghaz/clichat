@@ -1028,6 +1028,7 @@ impl ChatApp {
     /// the messages waiting their turn.
     fn render_progress(&self, c: Palette, cx: &mut Context<Self>) -> Div {
         let mut col = div().max_w(px(COLUMN)).w_full().mx_auto().flex().flex_col().gap_1().pb_1p5();
+        let background = self.conv.background_summary();
         if self.running {
             let ms = self.turn_started.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
             let secs = ms / 1000;
@@ -1066,14 +1067,12 @@ impl ChatApp {
                     .h(px(24.))
                     .child(dots)
                     .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(c.ink2).child(format!("{phase}…")))
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(crate::style::MONO)
-                            .text_size(px(11.5))
-                            .text_color(c.ink3)
-                            .child(format!("{took} · ↓ {tokens} tokens")),
-                    )
+                    .child(div().flex_none().font_family(crate::style::MONO).text_size(px(11.5)).text_color(c.ink3).child(
+                        match &background {
+                            Some(b) => format!("{took} · ↓ {tokens} tokens · {b} running"),
+                            None => format!("{took} · ↓ {tokens} tokens"),
+                        },
+                    ))
                     .child(
                         div()
                             .flex_none()
@@ -1085,6 +1084,26 @@ impl ChatApp {
                             .child(key("Esc"))
                             .child("to stop"),
                     ),
+            );
+        }
+        // After the turn: work Claude left running, as the terminal shows it.
+        if !self.running
+            && let Some(b) = &background
+        {
+            let names: Vec<String> = self.conv.background_tasks().iter().map(|t| t.description.clone()).filter(|d| !d.is_empty()).collect();
+            col = col.child(
+                div()
+                    .id("background-tasks")
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .h(px(24.))
+                    .text_size(px(12.5))
+                    .text_color(c.ink3)
+                    .when(!names.is_empty(), |d| d.tooltip(tip(names.join("\n"), &[])))
+                    .child(icon("terminal", c.ink3).size(px(13.)))
+                    .child(format!("{b} still running")),
             );
         }
         for (ix, q) in self.queue.iter().enumerate() {
@@ -1136,7 +1155,7 @@ impl ChatApp {
                     ),
             );
         }
-        if !self.running && self.queue.is_empty() {
+        if !self.running && self.queue.is_empty() && background.is_none() {
             return div();
         }
         div().pl_5().pr(px(GUTTER)).flex_none().child(col)

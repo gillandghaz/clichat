@@ -626,6 +626,8 @@ impl ChatApp {
         }
         self.generation += 1;
         self.running = false;
+        // The CLI's background shells and agents end with it.
+        self.conv.tasks.clear();
     }
 
     fn ensure_process(&mut self, cx: &mut Context<Self>) -> Result<(), Explained> {
