@@ -11,4 +11,5 @@ serde.workspace = true
 serde_json.workspace = true
 async-channel.workspace = true
 dirs.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Dates and times in the user's own time zone.
+jiff = "1.1"

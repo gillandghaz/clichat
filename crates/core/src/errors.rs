@@ -221,9 +221,11 @@ pub fn limit_reset(raw: &str) -> Option<i64> {
 
 /// Local time like "3:40 PM" or "Thu 9:00 AM" for a Unix timestamp.
 pub fn format_reset(ts: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(t) = Local.timestamp_opt(ts, 0).single() else { return "later".into() };
-    if t.date_naive() == Local::now().date_naive() { t.format("%-I:%M %p").to_string() } else { t.format("%a %-I:%M %p").to_string() }
+    let Ok(t) = jiff::Timestamp::from_second(ts) else { return "later".into() };
+    let tz = jiff::tz::TimeZone::system();
+    let t = t.to_zoned_datetime(tz.clone());
+    let today = jiff::Timestamp::now().to_zoned_datetime(tz).date();
+    if t.date() == today { t.strftime("%-I:%M %p").to_string() } else { t.strftime("%a %-I:%M %p").to_string() }
 }
 
 const INSTALL_URL: &str = "https://docs.claude.com/en/docs/claude-code/setup";

@@ -82,7 +82,7 @@ pub fn parse(text: &str) -> Usage {
             }
         };
         let resets = tail.split("resets").nth(1).map(|r| r.trim().to_string()).unwrap_or_default();
-        let resets_at = parse_reset(&resets, chrono::Local::now());
+        let resets_at = parse_reset(&resets, &jiff::ZonedDateTime::now());
         windows.push(Window { label, percent: pct, resets, resets_at });
     }
     Usage { windows }
@@ -91,43 +91,45 @@ pub fn parse(text: &str) -> Usage {
 /// Reads the CLI's reset wording ("Dec 15, 11:59pm (Asia/Bangkok)", "3pm (…)")
 /// as a local time. The CLI prints times in the user's own zone, so the zone
 /// name is dropped. A time without a date is the next such time.
-pub fn parse_reset(text: &str, now: chrono::DateTime<chrono::Local>) -> Option<i64> {
-    use chrono::{Datelike, Duration as D, NaiveDate, NaiveTime, TimeZone};
+pub fn parse_reset(text: &str, now: &jiff::ZonedDateTime) -> Option<i64> {
+    use jiff::civil::{Date, Time};
+    use jiff::fmt::strtime;
     let text = text.split('(').next()?.trim().trim_end_matches(',').trim();
     if text.is_empty() {
         return None;
     }
     let time_of = |t: &str| {
         let mut t = t.trim().to_lowercase().replace(' ', "");
-        // chrono needs minutes: "9am" → "9:00am".
+        // The format needs minutes: "9am" → "9:00am".
         if !t.contains(':') && t.len() > 2 {
             t.insert_str(t.len() - 2, ":00");
         }
-        NaiveTime::parse_from_str(&t, "%I:%M%p").ok()
+        strtime::parse("%I:%M%p", &t).ok()?.to_time().ok()
     };
-    let local = |d: NaiveDate, t: NaiveTime| chrono::Local.from_local_datetime(&d.and_time(t)).earliest();
+    let tz = now.time_zone().clone();
+    let local = |d: Date, t: Time| d.to_datetime(t).to_zoned_datetime(tz.clone()).ok();
     let at = match text.rsplit_once(',') {
         Some((date, time)) => {
             let t = time_of(time)?;
             let year = now.year();
-            let d = NaiveDate::parse_from_str(&format!("{} {year}", date.trim()), "%b %d %Y").ok()?;
+            let d = strtime::parse("%b %d %Y", format!("{} {year}", date.trim())).ok()?.to_date().ok()?;
             let mut at = local(d, t)?;
             // "Jan 2" seen in late December belongs to next year.
-            if at < now - D::days(2) {
-                at = local(d.with_year(year + 1)?, t)?;
+            if at.timestamp().as_second() < now.timestamp().as_second() - 2 * 86_400 {
+                at = local(d.with().year(year + 1).build().ok()?, t)?;
             }
             at
         }
         None => {
             let t = time_of(text)?;
-            let mut at = local(now.date_naive(), t)?;
-            if at < now {
-                at = local(now.date_naive() + D::days(1), t)?;
+            let mut at = local(now.date(), t)?;
+            if at < *now {
+                at = local(now.date().tomorrow().ok()?, t)?;
             }
             at
         }
     };
-    Some(at.timestamp())
+    Some(at.timestamp().as_second())
 }
 
 /// Asks the CLI for current usage. Runs locally; no tokens are used.
@@ -165,13 +167,15 @@ mod tests {
 
     #[test]
     fn reads_reset_times() {
-        use chrono::{Local, TimeZone};
-        let now = Local.with_ymd_and_hms(2026, 12, 15, 20, 0, 0).unwrap();
-        let at = |y, mo, d, h, mi| Local.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp();
-        assert_eq!(parse_reset("Dec 15, 11:59pm (Asia/Bangkok)", now), Some(at(2026, 12, 15, 23, 59)));
-        assert_eq!(parse_reset("Jan 2, 9am (Asia/Bangkok)", now), Some(at(2027, 1, 2, 9, 0)));
-        assert_eq!(parse_reset("3pm (Asia/Bangkok)", now), Some(at(2026, 12, 16, 15, 0)));
-        assert_eq!(parse_reset("", now), None);
+        // A fixed zone, so the test means the same on every machine.
+        let tz = jiff::tz::TimeZone::fixed(jiff::tz::offset(7));
+        let zoned = |y, mo, d, h, mi| jiff::civil::datetime(y, mo, d, h, mi, 0, 0).to_zoned_datetime(tz.clone()).unwrap();
+        let now = zoned(2026, 12, 15, 20, 0);
+        let at = |y, mo, d, h, mi| zoned(y, mo, d, h, mi).timestamp().as_second();
+        assert_eq!(parse_reset("Dec 15, 11:59pm (Asia/Bangkok)", &now), Some(at(2026, 12, 15, 23, 59)));
+        assert_eq!(parse_reset("Jan 2, 9am (Asia/Bangkok)", &now), Some(at(2027, 1, 2, 9, 0)));
+        assert_eq!(parse_reset("3pm (Asia/Bangkok)", &now), Some(at(2026, 12, 16, 15, 0)));
+        assert_eq!(parse_reset("", &now), None);
     }
 
     #[test]

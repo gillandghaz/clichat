@@ -30,15 +30,13 @@ pub struct AuthStatus {
 impl AuthStatus {
     /// Seconds until the sign-in expires (negative when it already has).
     pub fn expires_in(&self) -> Option<i64> {
-        let at = self.login_expires_at.as_deref()?;
-        let t = chrono::DateTime::parse_from_rfc3339(at).ok()?;
-        Some(t.timestamp() - chrono::Utc::now().timestamp())
+        let t: jiff::Timestamp = self.login_expires_at.as_deref()?.parse().ok()?;
+        Some(t.as_second() - jiff::Timestamp::now().as_second())
     }
 
     pub fn expires_at_local(&self) -> Option<String> {
-        let at = self.login_expires_at.as_deref()?;
-        let t = chrono::DateTime::parse_from_rfc3339(at).ok()?;
-        Some(t.with_timezone(&chrono::Local).format("%a %b %-d, %-I:%M %p").to_string())
+        let t: jiff::Timestamp = self.login_expires_at.as_deref()?.parse().ok()?;
+        Some(t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%a %b %-d, %-I:%M %p").to_string())
     }
 
     fn plan(&self) -> String {
