@@ -228,10 +228,10 @@ pub fn format_reset(ts: i64) -> String {
     if t.date() == today { t.strftime("%-I:%M %p").to_string() } else { t.strftime("%a %-I:%M %p").to_string() }
 }
 
-const INSTALL_URL: &str = "https://docs.claude.com/en/docs/claude-code/setup";
+const INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
 const PLANS_URL: &str = "https://claude.ai/upgrade";
-const BILLING_URL: &str = "https://console.anthropic.com/settings/billing";
-const STATUS_URL: &str = "https://status.anthropic.com";
+const BILLING_URL: &str = "https://platform.claude.com/spending/billing";
+const STATUS_URL: &str = "https://status.claude.com";
 
 /// Title, cause, steps and buttons for a kind of error.
 pub fn explain(kind: ErrorKind, detail: impl Into<String>) -> Explained {

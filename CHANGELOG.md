@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Help buttons on error cards open the current Claude Code setup, billing and
+  status pages instead of addresses that only redirect there.
+
 ## [0.2.0]
 
 First native release: Clichat rewritten in Rust with GPUI.
