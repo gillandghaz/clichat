@@ -16,6 +16,8 @@ pub struct ToolCall {
     pub result: Option<(String, bool)>,
     /// One-line summaries of what a sub-agent did.
     pub sub: Vec<String>,
+    /// Seconds the tool has been running, from the CLI's progress reports.
+    pub elapsed: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +74,22 @@ pub struct Conversation {
     /// An error card was already shown this turn (avoid a duplicate from `result`).
     pub turn_errored: bool,
     pub interrupted: bool,
+    /// Output tokens of the running turn's finished messages.
+    turn_tokens: u64,
+    /// The streaming message: its exact output tokens once the API reports
+    /// them; until then, an estimate from what has arrived so far.
+    msg_tokens: Option<u64>,
+    msg_chars: usize,
+    msg_thinking: u64,
+}
+
+/// 1234 → "1.2k", like the terminal's token counter.
+pub fn short_count(n: u64) -> String {
+    match n {
+        0..=999 => n.to_string(),
+        1_000..=999_999 => format!("{:.1}k", n as f64 / 1_000.0),
+        _ => format!("{:.1}M", n as f64 / 1_000_000.0),
+    }
 }
 
 /// One-line description of a tool call, for its row.
@@ -158,7 +176,26 @@ impl Conversation {
     pub fn add_user(&mut self, text: &str, attachments: Vec<String>, images: usize) {
         self.turn_errored = false;
         self.interrupted = false;
+        self.turn_tokens = 0;
+        self.msg_tokens = None;
+        self.msg_chars = 0;
+        self.msg_thinking = 0;
         self.items.push(Item::User { text: text.to_string(), attachments, images });
+    }
+
+    /// Output tokens of the running turn so far, the way the terminal counts
+    /// them: exact for finished messages, estimated for the one streaming
+    /// (about 4 characters per token, plus the CLI's thinking estimate).
+    pub fn output_tokens(&self) -> u64 {
+        self.turn_tokens + self.msg_tokens.unwrap_or((self.msg_chars / 4) as u64 + self.msg_thinking)
+    }
+
+    /// Closes the streaming message's count before the next one starts.
+    fn next_message(&mut self) {
+        self.turn_tokens = self.output_tokens();
+        self.msg_tokens = None;
+        self.msg_chars = 0;
+        self.msg_thinking = 0;
     }
 
     pub fn add_error(&mut self, e: Explained) {
@@ -174,7 +211,10 @@ impl Conversation {
     }
 
     fn add_tool(&mut self, call: ToolCall) {
-        if self.tool_mut(&call.id).is_some() {
+        if let Some(t) = self.tool_mut(&call.id) {
+            if t.input.is_null() {
+                t.input = call.input;
+            }
             return;
         }
         if let Some(Item::Activity(tools)) = self.items.last_mut() {
@@ -248,6 +288,7 @@ impl Conversation {
                     input: b["input"].clone(),
                     result: None,
                     sub: vec![],
+                    elapsed: None,
                 }),
                 _ => {}
             }
@@ -357,6 +398,12 @@ impl Conversation {
                 }
                 Some("compact_boundary") => self.items.push(Item::Divider("Older messages were summarised".into())),
                 Some("status") if ev["status"] == "compacting" => out.push(Signal::Status("Summarising the chat".into())),
+                Some("status") if ev["status"] == "requesting" => out.push(Signal::Status("Waiting for Claude".into())),
+                Some("thinking_tokens") if parent.is_none() => {
+                    if let Some(n) = ev["estimated_tokens"].as_u64() {
+                        self.msg_thinking = n;
+                    }
+                }
                 Some("api_retry") => {
                     let attempt = ev["attempt"].as_u64().unwrap_or(1);
                     out.push(Signal::Status(format!("Connection problem, retrying (attempt {attempt})")));
@@ -366,25 +413,51 @@ impl Conversation {
             Some("stream_event") if parent.is_none() => {
                 let e = &ev["event"];
                 match e["type"].as_str() {
-                    Some("message_start") => self.current_msg = e["message"]["id"].as_str().map(String::from),
+                    Some("message_start") => {
+                        self.next_message();
+                        self.current_msg = e["message"]["id"].as_str().map(String::from);
+                    }
+                    Some("message_delta") => {
+                        if let Some(n) = e["usage"]["output_tokens"].as_u64() {
+                            self.msg_tokens = Some(n);
+                        }
+                    }
                     Some("content_block_start") => match e["content_block"]["type"].as_str() {
                         Some("text") => {
                             let id = self.current_msg.clone().unwrap_or_default();
                             self.items.push(Item::Assistant { msg_id: id, text: String::new(), done: false });
                             self.streaming = true;
-                            out.push(Signal::Status("Claude is writing".into()));
+                            out.push(Signal::Status("Writing".into()));
                         }
-                        Some("thinking") => out.push(Signal::Status("Claude is thinking".into())),
+                        Some("thinking" | "redacted_thinking") => out.push(Signal::Status("Thinking".into())),
                         Some("tool_use") => {
-                            out.push(Signal::Status(format!("Preparing {}", e["content_block"]["name"].as_str().unwrap_or("a tool"))))
+                            let b = &e["content_block"];
+                            let name = b["name"].as_str().unwrap_or("a tool");
+                            // The row appears now; its input arrives with the finished message.
+                            if let Some(id) = b["id"].as_str() {
+                                self.add_tool(ToolCall {
+                                    id: id.to_string(),
+                                    name: name.to_string(),
+                                    input: Value::Null,
+                                    result: None,
+                                    sub: vec![],
+                                    elapsed: None,
+                                });
+                            }
+                            out.push(Signal::Status(format!("Preparing {name}")))
                         }
                         _ => {}
                     },
-                    Some("content_block_delta") if e["delta"]["type"] == "text_delta" => {
-                        if let Some(Item::Assistant { text, done: false, .. }) =
-                            self.items.iter_mut().rev().find(|i| matches!(i, Item::Assistant { done: false, .. }))
+                    Some("content_block_delta") => {
+                        let d = &e["delta"];
+                        // Text and tool input both count towards the token estimate.
+                        let piece = d["text"].as_str().or(d["partial_json"].as_str()).unwrap_or("");
+                        self.msg_chars += piece.len();
+                        if d["type"] == "text_delta"
+                            && let Some(Item::Assistant { text, done: false, .. }) =
+                                self.items.iter_mut().rev().find(|i| matches!(i, Item::Assistant { done: false, .. }))
                         {
-                            text.push_str(e["delta"]["text"].as_str().unwrap_or(""));
+                            text.push_str(piece);
                         }
                     }
                     _ => {}
@@ -402,8 +475,26 @@ impl Conversation {
                     return out;
                 }
                 self.assistant_message(&ev["message"], parent);
+                if let Some(t) = ev["message"]["content"].as_array().and_then(|c| c.iter().rev().find(|b| b["type"] == "tool_use")) {
+                    let name = t["name"].as_str().unwrap_or("a tool");
+                    let brief: String = tool_brief(name, &t["input"]).lines().next().unwrap_or("").chars().take(60).collect();
+                    let doing = if brief.is_empty() { format!("Running {name}") } else { format!("Running {name} · {brief}") };
+                    out.push(Signal::Status(if parent.is_some() { format!("Agent: {doing}") } else { doing }));
+                }
             }
-            Some("user") if parent.is_none() => self.user_content(&ev["message"]["content"], true),
+            Some("tool_progress") => {
+                if let (Some(id), Some(secs)) = (ev["tool_use_id"].as_str(), ev["elapsed_time_seconds"].as_u64())
+                    && let Some(t) = self.tool_mut(id)
+                {
+                    t.elapsed = Some(secs);
+                }
+            }
+            Some("user") if parent.is_none() => {
+                if ev["message"]["content"].as_array().is_some_and(|c| c.iter().any(|b| b["type"] == "tool_result")) {
+                    out.push(Signal::Status("Reading the results".into()));
+                }
+                self.user_content(&ev["message"]["content"], true)
+            }
             Some("control_request") if ev["request"]["subtype"] == "can_use_tool" => {
                 let r = &ev["request"];
                 let tool = r["tool_name"].as_str().unwrap_or("").to_string();
@@ -439,6 +530,9 @@ impl Conversation {
                 }
                 if let Some(n) = ev["num_turns"].as_u64() {
                     meta.push(format!("{n} {}", if n == 1 { "step" } else { "steps" }));
+                }
+                if let Some(n) = ev["usage"]["output_tokens"].as_u64().filter(|&n| n > 0) {
+                    meta.push(format!("{} tokens", short_count(n)));
                 }
                 if let Some(c) = ev["total_cost_usd"].as_f64() {
                     meta.push(format!("${c:.3}"));
@@ -546,6 +640,42 @@ mod tests {
             })
             .collect();
         assert_eq!(kinds, ["U:hello", "A", "E", "U:/model opus", "U:next"]);
+    }
+
+    #[test]
+    fn counts_output_tokens_live_then_exactly() {
+        let mut c = Conversation::default();
+        c.add_user("hi", vec![], 0);
+        c.apply(&json!({"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}));
+        c.apply(&json!({"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}));
+        c.apply(&json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"abcdefgh"}}}));
+        assert_eq!(c.output_tokens(), 2, "8 characters ≈ 2 tokens while streaming");
+        c.apply(&json!({"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":5}}}));
+        assert_eq!(c.output_tokens(), 5, "the API's count replaces the estimate");
+        c.apply(&json!({"type":"stream_event","event":{"type":"message_start","message":{"id":"m2"}}}));
+        c.apply(&json!({"type":"system","subtype":"thinking_tokens","estimated_tokens":40}));
+        assert_eq!(c.output_tokens(), 45, "finished messages add up");
+        c.add_user("again", vec![], 0);
+        assert_eq!(c.output_tokens(), 0, "a new turn starts from zero");
+        assert_eq!(short_count(1234), "1.2k");
+    }
+
+    #[test]
+    fn tool_row_appears_when_the_call_starts() {
+        let mut c = Conversation::default();
+        c.apply(&json!({"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"t1","name":"Bash"}}}));
+        let rows = |c: &Conversation| match c.items.last() {
+            Some(Item::Activity(t)) => t.clone(),
+            _ => vec![],
+        };
+        assert_eq!(rows(&c).len(), 1);
+        assert!(rows(&c)[0].input.is_null());
+        let s = c.apply(&json!({"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}));
+        assert_eq!(rows(&c).len(), 1, "the finished message fills the same row");
+        assert_eq!(rows(&c)[0].input["command"], "cargo test");
+        assert_eq!(s, vec![Signal::Status("Running Bash · cargo test".into())]);
+        c.apply(&json!({"type":"tool_progress","tool_use_id":"t1","tool_name":"Bash","elapsed_time_seconds":7}));
+        assert_eq!(rows(&c)[0].elapsed, Some(7));
     }
 
     #[test]
