@@ -102,6 +102,9 @@ pub struct ChatApp {
     turn_started: Option<Instant>,
     /// Messages waiting for Claude to finish.
     queue: Vec<Queued>,
+    /// Messages handed to the running turn (Ctrl+Enter), by uuid, until Claude
+    /// receives them; they join the chat at that point.
+    sent: Vec<(String, Queued)>,
     /// The repaint timer for the status line is running.
     ticking: bool,
     /// A newer version on offer, and when GitHub was last asked.
@@ -188,6 +191,7 @@ impl ChatApp {
             status: String::new(),
             turn_started: None,
             queue: vec![],
+            sent: vec![],
             ticking: false,
             new_release: None,
             update_checked: None,
@@ -885,6 +889,7 @@ impl ChatApp {
                 self.retry = None;
                 self.status = t;
             }
+            Signal::Delivered(ids) => self.delivered(&ids),
             Signal::Retrying { attempt, max, delay_ms, rate_limited } => {
                 self.retry = Some(Retry { until: Instant::now() + Duration::from_millis(delay_ms), attempt, max });
                 self.status = if rate_limited { "Rate limited".into() } else { "Connection problem".into() };
@@ -942,6 +947,14 @@ impl ChatApp {
                 self.notify(head, body);
                 if session_id.is_some() {
                     self.session.id = session_id;
+                }
+                // A message sent with Ctrl+Enter that Claude hasn't read yet: the CLI
+                // starts on it right away, so Claude is still working.
+                if !self.sent.is_empty() && !self.conv.interrupted {
+                    self.status = "Reading your next message".into();
+                    self.tool_seen.borrow_mut().clear();
+                    self.turn_started = Some(Instant::now());
+                    return;
                 }
                 self.running = false;
                 self.status.clear();
@@ -1126,17 +1139,31 @@ impl ChatApp {
     }
 
     /// Hands a message to the running turn: the CLI queues it with priority
-    /// "next" and gives it to Claude after the step in progress.
+    /// "next" and gives it to Claude after the step in progress. It joins the
+    /// chat when Claude receives it, so the replies below it are to it.
     fn inject(&mut self, q: Queued, cx: &mut Context<Self>) {
-        let mut msg = q.msg;
+        let id = cli::new_uuid();
+        let mut msg = q.msg.clone();
         msg["priority"] = json!("next");
-        self.conv.push(Item::User { text: q.text, attachments: q.names, images: q.image_count });
-        if let Err(e) = self.send_json(&msg) {
-            self.conv.add_error(e);
+        msg["uuid"] = json!(id);
+        match self.send_json(&msg) {
+            Ok(()) => self.sent.push((id, q)),
+            Err(e) => self.conv.add_error(e),
+        }
+        self.sync_list();
+        cx.notify();
+    }
+
+    /// Claude received messages sent with Ctrl+Enter: show them in the chat now.
+    fn delivered(&mut self, ids: &[String]) {
+        for id in ids {
+            if let Some(ix) = self.sent.iter().position(|(s, _)| s == id) {
+                let (_, q) = self.sent.remove(ix);
+                self.conv.push(Item::User { text: q.text, attachments: q.names, images: q.image_count });
+            }
         }
         self.sync_list();
         self.list.scroll_to_end();
-        cx.notify();
     }
 
     /// Repaints while Claude works (four times a second, for the spinner and

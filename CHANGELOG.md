@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A message sent with Ctrl+Enter now joins the chat when Claude actually reads
+  it (shown as "Sent" until then), so the replies under it are its replies.
+  Before, it appeared where it was typed, above the answer Claude was still
+  writing to the previous message, which looked like a doubled reply.
+
 ## [0.2.1] - 2027-04-03
 
 ### Added

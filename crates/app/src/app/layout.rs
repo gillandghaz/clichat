@@ -1115,6 +1115,25 @@ impl ChatApp {
                     .child(format!("{b} still running")),
             );
         }
+        // Sent with Ctrl+Enter, not read by Claude yet.
+        for (_, q) in &self.sent {
+            let label = if q.text.is_empty() { q.names.join(", ") } else { q.text.lines().next().unwrap_or("").to_string() };
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .pl_2()
+                    .pr_2()
+                    .h(px(28.))
+                    .rounded(px(8.))
+                    .bg(c.tint.opacity(0.6))
+                    .child(icon("up", c.accent).size(px(13.)))
+                    .child(div().flex_none().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(c.accent).child("Sent"))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(c.ink2).child(label))
+                    .child(div().flex_none().text_size(px(11.5)).text_color(c.ink3).child("Claude reads it at its next step")),
+            );
+        }
         for (ix, q) in self.queue.iter().enumerate() {
             let label = if q.text.is_empty() { q.names.join(", ") } else { q.text.lines().next().unwrap_or("").to_string() };
             col = col.child(
@@ -1222,7 +1241,7 @@ impl ChatApp {
                     ),
             );
         }
-        if !self.running && self.queue.is_empty() && background.is_none() && self.resume.is_none() {
+        if !self.running && self.queue.is_empty() && self.sent.is_empty() && background.is_none() && self.resume.is_none() {
             return div();
         }
         div().pl_5().pr(px(GUTTER)).flex_none().child(col)

@@ -84,6 +84,8 @@ pub enum Signal {
         rate_limited: bool,
     },
     WaitingForUser,
+    /// Claude has received these queued user messages (by the uuid they were sent with).
+    Delivered(Vec<String>),
     TurnEnded {
         session_id: Option<String>,
         error: bool,
@@ -466,7 +468,15 @@ impl Conversation {
                 }
                 Some("compact_boundary") => self.items.push(Item::Divider("Older messages were summarised".into())),
                 Some("status") if ev["status"] == "compacting" => out.push(Signal::Status("Summarising the chat".into())),
-                Some("status") if ev["status"] == "requesting" => out.push(Signal::Status("Waiting for Claude".into())),
+                Some("status") if ev["status"] == "requesting" => {
+                    out.push(Signal::Status("Waiting for Claude".into()));
+                    // A request that carries messages sent while Claude worked: they reach Claude now.
+                    let ids: Vec<String> =
+                        ev["user_message_uuids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+                    if !ids.is_empty() {
+                        out.push(Signal::Delivered(ids));
+                    }
+                }
                 Some("task_started") => {
                     if let Some(id) = ev["task_id"].as_str()
                         && !self.tasks.iter().any(|t| t.id == id)
@@ -786,6 +796,18 @@ mod tests {
         c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"c","status":"completed"}));
         c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"d","status":"killed"}));
         assert_eq!(c.background_summary().as_deref(), Some("1 shell"));
+    }
+
+    #[test]
+    fn reports_when_a_queued_message_reaches_claude() {
+        let mut c = Conversation::default();
+        let s = c.apply(&json!({"type":"system","subtype":"status","status":"requesting","user_message_uuids":["u-1"]}));
+        assert_eq!(s, vec![Signal::Status("Waiting for Claude".into()), Signal::Delivered(vec!["u-1".into()])]);
+        let s = c.apply(&json!({"type":"system","subtype":"status","status":"requesting"}));
+        assert_eq!(s, vec![Signal::Status("Waiting for Claude".into())]);
+        let id = crate::cli::new_uuid();
+        assert_eq!((id.len(), &id[14..15]), (36, "4"), "a version-4 UUID: {id}");
+        assert_ne!(id, crate::cli::new_uuid());
     }
 
     #[test]

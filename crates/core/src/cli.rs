@@ -169,6 +169,20 @@ fn control(request: Value) -> Value {
     json!({ "type": "control_request", "request_id": request_id(), "request": request })
 }
 
+/// A random version-4 UUID, for tagging a message so the CLI can tell when
+/// Claude receives it.
+pub fn new_uuid() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let random = || {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.finish()
+    };
+    let (a, b) = (random(), random());
+    let b = (b & 0x3fff_ffff_ffff_ffff) | 0x8000_0000_0000_0000; // RFC 4122 variant
+    format!("{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}", a >> 32, (a >> 16) & 0xffff, a & 0x0fff, b >> 48, b & 0xffff_ffff_ffff)
+}
+
 pub fn interrupt() -> Value {
     control(json!({ "subtype": "interrupt" }))
 }
