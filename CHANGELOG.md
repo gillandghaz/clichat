@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-04-16
+
 ### Fixed
 
 - Windows: a white strip no longer stays at the bottom of the window when it is
@@ -132,7 +134,8 @@ Rust with GPUI, for Windows and Linux.
 - Clichat is free software under the GNU General Public License, version 3 or
   later. Contributions are welcome; see CONTRIBUTING.md.
 
-[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/gillandghaz/clichat/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/gillandghaz/clichat/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/gillandghaz/clichat/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/gillandghaz/clichat/compare/v0.2.1...v0.2.2
