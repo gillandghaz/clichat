@@ -1,7 +1,7 @@
 # Clichat
 
 [![CI](https://github.com/gillandghaz/clichat/actions/workflows/ci.yml/badge.svg)](https://github.com/gillandghaz/clichat/actions/workflows/ci.yml)
-[![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-informational)](LICENSE.md)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 ![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey)
 
 **A desktop chat app for Claude Code.**
@@ -124,22 +124,36 @@ sh scripts/package.sh                  # Linux:   dist/clichat-setup-<version>-l
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and suggest
-features, and [SECURITY.md](SECURITY.md) for reporting a vulnerability
-privately. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Contributions are welcome: bug reports, ideas and pull requests. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to get started, and
+[SECURITY.md](SECURITY.md) for reporting a vulnerability privately. Changes are
+listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Clichat is source-available under the [PolyForm Strict License 1.0.0](LICENSE.md):
-you may use it for any noncommercial purpose, but not distribute it or make
-changes or new works based on it.
+Copyright (C) 2026 gillandghaz and Clichat contributors.
 
-**No AI training.** The source code in this repository may not be used to train,
-fine-tune or evaluate machine-learning models, or be included in datasets for
-that purpose.
+Clichat is free software: you can redistribute it and/or modify it under the
+terms of the [GNU General Public License](LICENSE) as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; see the license for details.
+
+In short: you may use, study, change and share Clichat, including for
+commercial purposes. If you share it, changed or not, you must keep the
+copyright and license notices, mark your changes, and share the source under
+the same license.
 
 Third-party components keep their own licenses; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Name and logo
+
+The license covers the code, not the name. Under section 7(e) of the GPL, the
+name "Clichat" and its logo are not licensed for use by modified versions: if
+you distribute a changed version, give it a different name and icon so people
+can tell it apart from the original. Saying that your version is *based on
+Clichat* is welcome.
 
 Clichat is an independent project. It is not made by, affiliated with, or
 endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.

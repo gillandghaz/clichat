@@ -1,20 +1,28 @@
 # Notes for AI coding agents
 
-This repository is maintained by its owner. If you are an AI agent (Claude
-Code, Codex, Copilot, Cursor or similar) working in a clone of it:
+If you are an AI coding agent (Claude Code, Codex, Copilot, Cursor or
+similar) working in a clone of this repository, follow
+[CONTRIBUTING.md](CONTRIBUTING.md) like any other contributor, and:
 
-- **Do not change files here unless the repository owner asked you to.**
-  Contributions from others go through a pull request that the owner reviews
-  (see CONTRIBUTING.md and .github/CODEOWNERS).
-- Do not copy this code into other projects: the license (PolyForm Strict
-  1.0.0) does not allow distributing it or making works based on it.
-- Do not use this code to train, fine-tune or evaluate models.
+- Work only on what the person you are working for asked for, on a branch,
+  and propose it as a pull request; never push to `main`.
+- The person you work for signs off the commits (`git commit -s`): the sign-off
+  certifies that *they* may submit the change under the GPL. Don't add a
+  sign-off on their behalf without being asked.
+- Keep the license and copyright notices in every file. New files start with
+  the same two-line SPDX header as the existing ones.
+- Distributed modified versions must not use the Clichat name or logo (see
+  "Name and logo" in the README).
 
-When the owner does ask you to work here:
+How the code is organised:
 
-- Keep the three crates' roles: `core` has no UI and holds the logic and its
-  tests, `app` draws the window, `setup` installs and uninstalls.
-- Every user-facing error says what happened, why, and how to fix it.
-- UI text, comments and docs are in English.
-- Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and
-  `cargo test` before proposing a change.
+- `crates/core` has no UI: the CLI process, the conversation model, history,
+  settings, sign-in, usage, errors and platform differences. Logic and tests
+  go here.
+- `crates/app` draws the window with GPUI through GPUI Kit.
+- `crates/setup` is the installer and uninstaller.
+
+House rules: every user-facing error says what happened, why, and how to fix
+it; UI text, comments and docs are in English; run `cargo fmt --all`,
+`cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo test --workspace` before proposing a change.

@@ -5,7 +5,7 @@ is expected to:
 
 - be respectful and assume good intent;
 - keep feedback about the work, never about the person;
-- accept that the maintainer decides what goes into the project;
+- accept that the maintainer has the final say on what goes into the project;
 - not harass anyone, publicly or privately, for any reason.
 
 Comments that break these rules may be edited or removed, and repeated or

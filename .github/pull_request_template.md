@@ -12,3 +12,4 @@
 - [ ] User-facing errors say what happened, why, and how to fix it
 - [ ] UI text, comments and docs are in English
 - [ ] CHANGELOG.md updated under "Unreleased" (if users will notice)
+- [ ] Every commit is signed off (`git commit -s`, see CONTRIBUTING.md)
