@@ -62,7 +62,7 @@ its own.
 ## Install
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows-2b5797?style=for-the-badge)](https://github.com/gillandghaz/clichat/releases/latest/download/Clichat-Setup.exe)
-[![Download for Linux](https://img.shields.io/badge/Download-Linux-555555?style=for-the-badge)](https://github.com/gillandghaz/clichat/releases/latest/download/clichat-setup-linux-x86_64)
+[![Download for Linux](https://img.shields.io/badge/Download-Linux-E95420?style=for-the-badge)](https://github.com/gillandghaz/clichat/releases/latest/download/clichat-setup-linux-x86_64)
 
 The buttons always fetch the latest version. Older versions and release notes
 are on the [Releases](../../releases) page.
