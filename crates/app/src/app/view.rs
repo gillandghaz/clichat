@@ -170,7 +170,19 @@ impl ChatApp {
             })
             .filter(|p| p.is_file());
         let row_group: SharedString = format!("toolrow-{}", t.id).into();
-        let brief_line = brief.lines().next().unwrap_or("").to_string();
+        // A row shown as soon as the call starts has no input yet.
+        let brief_line = if t.input.is_null() && t.result.is_none() {
+            "Preparing…".to_string()
+        } else {
+            brief.lines().next().unwrap_or("").to_string()
+        };
+        // The CLI reports progress only for long-running tools; otherwise count from when the row appeared.
+        let running_for = if t.result.is_none() && self.running {
+            let local = self.tool_seen.borrow_mut().entry(t.id.clone()).or_insert_with(Instant::now).elapsed().as_secs();
+            Some(t.elapsed.unwrap_or(0).max(local)).filter(|&s| s > 0)
+        } else {
+            None
+        };
         let brief_el = match file.clone() {
             Some(path) => {
                 let (p1, p2) = (path.clone(), path.clone());
@@ -249,6 +261,11 @@ impl ChatApp {
                     .child(icon(tool_icon(&t.name), c.ink3).size(px(14.)))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(t.name.clone()))
                     .child(brief_el)
+                    .when_some(running_for, |d, s| {
+                        d.child(
+                            div().flex_none().font_family(crate::style::MONO).text_size(px(11.)).text_color(c.ink3).child(format!("{s}s")),
+                        )
+                    })
                     .child(div().size(px(7.)).rounded_full().bg(state_color))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.expanded_tools.remove(&id) {

@@ -881,7 +881,8 @@ impl ChatApp {
             .child(div().text_color(c.ink2).mb_3().child(
                 "Claude can read, edit and run commands in this folder. Drop files on the message box, type @ to mention a file, or / for commands.",
             ))
-            .child(row(&["Enter"], "send"))
+            .child(row(&["Enter"], "send, or queue while Claude works"))
+            .child(row(&["Ctrl", "Enter"], "send now while Claude works"))
             .child(row(&["Shift", "Enter"], "new line"))
             .child(row(&["Esc"], "stop Claude"))
             .child(row(&["Ctrl", "F"], "find in chat"))
@@ -1022,6 +1023,125 @@ impl ChatApp {
         )
     }
 
+    /// The terminal's status line, between the chat and the message box:
+    /// what Claude is doing, for how long and how many tokens so far, then
+    /// the messages waiting their turn.
+    fn render_progress(&self, c: Palette, cx: &mut Context<Self>) -> Div {
+        let mut col = div().max_w(px(COLUMN)).w_full().mx_auto().flex().flex_col().gap_1().pb_1p5();
+        if self.running {
+            let ms = self.turn_started.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
+            let secs = ms / 1000;
+            let took = match secs {
+                0..=59 => format!("{secs}s"),
+                60..=3599 => format!("{}m {:02}s", secs / 60, secs % 60),
+                _ => format!("{}h {:02}m", secs / 3600, (secs % 3600) / 60),
+            };
+            let tokens = clichat_core::conversation::short_count(self.conv.output_tokens());
+            let phase = if self.status.is_empty() { "Working".to_string() } else { self.status.clone() };
+            // Three dots, one lit at a time: steady motion at the repaint rate.
+            let lit = (ms / 250 % 3) as usize;
+            let dots = div()
+                .flex()
+                .items_center()
+                .gap(px(3.))
+                .flex_none()
+                .children((0..3).map(|i| div().size(px(5.)).rounded_full().bg(c.accent.opacity(if i == lit { 1.0 } else { 0.3 }))));
+            let key = |k: &str| {
+                div()
+                    .px_1()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(c.line)
+                    .bg(c.sheet)
+                    .text_size(px(10.5))
+                    .text_color(c.ink3)
+                    .child(k.to_string())
+            };
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .h(px(24.))
+                    .child(dots)
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(c.ink2).child(format!("{phase}…")))
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(crate::style::MONO)
+                            .text_size(px(11.5))
+                            .text_color(c.ink3)
+                            .child(format!("{took} · ↓ {tokens} tokens")),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(11.5))
+                            .text_color(c.ink3)
+                            .child(key("Esc"))
+                            .child("to stop"),
+                    ),
+            );
+        }
+        for (ix, q) in self.queue.iter().enumerate() {
+            let label = if q.text.is_empty() { q.names.join(", ") } else { q.text.lines().next().unwrap_or("").to_string() };
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .pl_2()
+                    .pr_1()
+                    .h(px(28.))
+                    .rounded(px(8.))
+                    .bg(c.tint.opacity(0.6))
+                    .child(icon("history", c.ink3).size(px(13.)))
+                    .child(div().flex_none().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(c.ink3).child("Queued"))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(c.ink2).child(label))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("q-now-{ix}")))
+                            .flex_none()
+                            .px_2()
+                            .h(px(22.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .text_size(px(12.))
+                            .text_color(c.accent)
+                            .cursor_pointer()
+                            .hover(|d| d.bg(c.hover))
+                            .tooltip(tip("Give it to Claude at its next step", &["Ctrl", "Enter"]))
+                            .on_click(cx.listener(move |this, _, _, cx| this.send_queued_now(ix, cx)))
+                            .child("Send now"),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("q-x-{ix}")))
+                            .flex_none()
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(c.hover))
+                            .tooltip(tip("Remove from the queue", &[]))
+                            .on_click(cx.listener(move |this, _, _, cx| this.unqueue(ix, cx)))
+                            .child(icon("x", c.ink3).size(px(13.))),
+                    ),
+            );
+        }
+        if !self.running && self.queue.is_empty() {
+            return div();
+        }
+        div().pl_5().pr(px(GUTTER)).flex_none().child(col)
+    }
+
     fn render_composer(&self, c: Palette, cx: &mut Context<Self>) -> Div {
         let folder = base_name(&self.cwd.display().to_string());
         let full = self.cwd.display().to_string();
@@ -1106,7 +1226,7 @@ impl ChatApp {
                                 ),
                         )
                         .child(div().flex_1())
-                        .when(!self.status.is_empty(), |d| {
+                        .when(!self.status.is_empty() && !self.running, |d| {
                             d.child(div().pr_1p5().text_size(px(12.)).text_color(c.ink3).child(self.status.clone()))
                         })
                         .child(if self.running {
@@ -1614,6 +1734,7 @@ impl Render for ChatApp {
                         .child(self.render_header(frame, c, cx))
                         .child(self.render_banners(c, cx))
                         .child(self.render_messages(c, cx))
+                        .child(self.render_progress(c, cx))
                         .child(self.render_composer(c, cx)),
                 ),
             )

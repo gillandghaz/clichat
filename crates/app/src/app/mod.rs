@@ -23,8 +23,9 @@ use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use serde_json::Value;
-use std::collections::HashSet;
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -47,6 +48,16 @@ struct OpenSession {
     first_prompt: String,
 }
 
+/// A message typed while Claude was working: sent when it finishes (Enter),
+/// or slipped into the running task at its next step (Ctrl+Enter).
+#[derive(Clone)]
+struct Queued {
+    text: String,
+    names: Vec<String>,
+    image_count: usize,
+    msg: Value,
+}
+
 /// A warning strip under the header (signed out, offline, limit…).
 #[derive(Clone)]
 struct Banner {
@@ -66,6 +77,12 @@ pub struct ChatApp {
     generation: u64,
     running: bool,
     status: String,
+    /// When the running turn started, for the stopwatch in the status line.
+    turn_started: Option<Instant>,
+    /// Messages waiting for Claude to finish.
+    queue: Vec<Queued>,
+    /// The repaint timer for the status line is running.
+    ticking: bool,
     session: OpenSession,
     sessions: Vec<SessionInfo>,
     sessions_loaded: bool,
@@ -76,6 +93,9 @@ pub struct ChatApp {
     stderr_tail: Vec<String>,
     last_send: Option<Value>,
     expanded_tools: HashSet<String>,
+    /// When each running tool row first appeared, for its stopwatch when the
+    /// CLI sends no progress reports (it only does for long-running tools).
+    tool_seen: RefCell<HashMap<String, Instant>>,
     input: Entity<TextareaState>,
     /// Virtualised message list: only visible messages are measured and drawn.
     list: ListState,
@@ -137,6 +157,9 @@ impl ChatApp {
             generation: 0,
             running: false,
             status: String::new(),
+            turn_started: None,
+            queue: vec![],
+            ticking: false,
             session: OpenSession::default(),
             sessions: vec![],
             sessions_loaded: false,
@@ -146,6 +169,7 @@ impl ChatApp {
             stderr_tail: vec![],
             last_send: None,
             expanded_tools: HashSet::new(),
+            tool_seen: RefCell::new(HashMap::new()),
             input,
             list: {
                 let l = ListState::new(0, ListAlignment::Top, px(1500.));
@@ -212,6 +236,18 @@ impl ChatApp {
         if let Ok(text) = std::env::var("CHAT_TEST_SEND") {
             self.input.update(cx, |s, cx| s.set_value(text, window, cx));
             self.send(window, cx);
+        }
+        // CHAT_TEST_QUEUE=<message>: types and queues a message 4 s after start (Enter while Claude works).
+        if let Ok(text) = std::env::var("CHAT_TEST_QUEUE") {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(4)).await;
+                this.update_in(cx, |this, window, cx| {
+                    this.input.update(cx, |s, cx| s.set_value(text, window, cx));
+                    this.send(window, cx);
+                })
+                .ok();
+            })
+            .detach();
         }
         // CHAT_TEST_EXPAND=1: after the chat loads, open every tool box and jump to the first.
         if std::env::var("CHAT_TEST_EXPAND").is_ok() {
@@ -761,12 +797,18 @@ impl ChatApp {
                 }
                 self.running = false;
                 self.status.clear();
+                self.tool_seen.borrow_mut().clear();
                 if std::mem::take(&mut self.restart_needed) {
                     self.stop_process();
                 }
                 self.refresh_sessions(cx);
                 self.refresh_usage(cx);
                 self.maybe_title(cx);
+                // Next queued message, unless you stopped Claude.
+                if !self.conv.interrupted && !self.queue.is_empty() {
+                    let q = self.queue.remove(0);
+                    self.dispatch(q, cx);
+                }
             }
         }
     }
@@ -845,9 +887,11 @@ impl ChatApp {
 
     fn on_input(&mut self, _: &Entity<TextareaState>, ev: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
-            InputEvent::PressEnter { shift: false, .. } => {
+            InputEvent::PressEnter { shift: false, secondary } => {
                 if let Some(ix) = self.menu.as_ref().filter(|m| !m.items.is_empty()).map(|m| m.sel) {
                     self.choose_menu(ix, window, cx);
+                } else if *secondary {
+                    self.send_now(window, cx);
                 } else {
                     self.send(window, cx);
                 }
@@ -857,29 +901,128 @@ impl ChatApp {
         }
     }
 
-    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Takes what is in the message box (text and attachments) as one message.
+    fn take_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<(Queued, String)> {
         let text = self.input.read(cx).value().trim().to_string();
-        if (text.is_empty() && self.attachments.is_empty()) || self.running {
-            return;
+        if text.is_empty() && self.attachments.is_empty() {
+            return None;
         }
         self.menu = None;
         self.input.update(cx, |s, cx| s.set_value("", window, cx));
         let (full, images, names, image_count) = self.take_attachments(&text);
-        if self.session.title.is_none() {
-            let shown = if text.is_empty() { names.join(", ") } else { text.clone() };
-            self.session.title = Some(shown.chars().take(70).collect());
-            self.session.first_prompt = full.clone();
-        }
-        self.conv.add_user(&text, names, image_count);
         let msg = cli::user_message(&full, &images);
-        self.deliver(msg, cx);
+        Some((Queued { text, names, image_count, msg }, full))
+    }
+
+    /// Enter: sends the message, or queues it while Claude is working.
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((q, full)) = self.take_typed(window, cx) else { return };
+        if self.running {
+            self.queue.push(q);
+            cx.notify();
+            return;
+        }
+        if self.session.title.is_none() {
+            let shown = if q.text.is_empty() { q.names.join(", ") } else { q.text.clone() };
+            self.session.title = Some(shown.chars().take(70).collect());
+            self.session.first_prompt = full;
+        }
+        self.dispatch(q, cx);
+    }
+
+    /// Ctrl+Enter: while Claude works, the typed message (or else the first
+    /// queued one) goes in now, and Claude reads it at its next step, as in
+    /// the terminal. When Claude is idle it is the same as Enter.
+    fn send_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.running {
+            if self.input.read(cx).value().trim().is_empty() && self.attachments.is_empty() && !self.queue.is_empty() {
+                let q = self.queue.remove(0);
+                self.dispatch(q, cx);
+            } else {
+                self.send(window, cx);
+            }
+            return;
+        }
+        let q = match self.take_typed(window, cx) {
+            Some((q, _)) => q,
+            None if !self.queue.is_empty() => self.queue.remove(0),
+            None => return,
+        };
+        self.inject(q, cx);
+    }
+
+    /// Sends a queued message into the running task.
+    pub(super) fn send_queued_now(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix >= self.queue.len() {
+            return;
+        }
+        let q = self.queue.remove(ix);
+        if self.running { self.inject(q, cx) } else { self.dispatch(q, cx) }
+    }
+
+    pub(super) fn unqueue(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix < self.queue.len() {
+            self.queue.remove(ix);
+            cx.notify();
+        }
+    }
+
+    /// Starts a new turn with a message.
+    fn dispatch(&mut self, q: Queued, cx: &mut Context<Self>) {
+        self.conv.add_user(&q.text, q.names, q.image_count);
+        self.deliver(q.msg, cx);
+    }
+
+    /// Hands a message to the running turn: the CLI queues it with priority
+    /// "next" and gives it to Claude after the step in progress.
+    fn inject(&mut self, q: Queued, cx: &mut Context<Self>) {
+        let mut msg = q.msg;
+        msg["priority"] = json!("next");
+        self.conv.push(Item::User { text: q.text, attachments: q.names, images: q.image_count });
+        if let Err(e) = self.send_json(&msg) {
+            self.conv.add_error(e);
+        }
+        self.sync_list();
+        self.list.scroll_to_end();
+        cx.notify();
+    }
+
+    /// Repaints a few times a second while Claude works, for the spinner and
+    /// the stopwatch; stops by itself when the turn ends.
+    fn start_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.ticking {
+            return;
+        }
+        self.ticking = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(250)).await;
+                let go = this
+                    .update(cx, |this, cx| {
+                        if this.running {
+                            cx.notify();
+                            true
+                        } else {
+                            this.ticking = false;
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+                if !go {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Starts the process if needed and sends a user message.
     fn deliver(&mut self, msg: Value, cx: &mut Context<Self>) {
         self.last_send = Some(msg.clone());
         self.running = true;
-        self.status = "Claude is working".into();
+        self.status = "Working".into();
+        self.turn_started = Some(Instant::now());
+        self.start_ticker(cx);
         let result = self.ensure_process(cx).and_then(|_| self.send_json(&msg));
         if let Err(e) = result {
             self.conv.add_error(e);
@@ -990,7 +1133,7 @@ impl ChatApp {
         if let Err(e) = self.send_json(&msg) {
             self.conv.add_error(e);
         }
-        self.status = "Claude is working".into();
+        self.status = "Working".into();
         cx.notify();
     }
 
