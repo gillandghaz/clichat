@@ -1,0 +1,6 @@
+name: Clichat CodeQL config
+
+# third_party/ holds copies of upstream crates with small marked patches
+# (see third_party/README.md). They are scanned upstream, not here.
+paths-ignore:
+  - third_party
