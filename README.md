@@ -1,84 +1,132 @@
 # Clichat
 
+[![CI](https://github.com/gillandghaz/clichat/actions/workflows/ci.yml/badge.svg)](https://github.com/gillandghaz/clichat/actions/workflows/ci.yml)
+[![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-informational)](LICENSE.md)
+![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey)
+
 **A desktop chat app for Claude Code.**
 
-Clichat runs the real `claude` command-line tool in the background and shows
-it as a chat you can read, search and navigate. Your settings, `CLAUDE.md`,
-memory, MCP servers, plugins and sign-in stay exactly as they are in the
-terminal, because it *is* the same Claude Code underneath.
+Clichat runs the real `claude` command-line tool in the background and shows it
+as a chat you can read, search and navigate. Your settings, `CLAUDE.md`, memory,
+MCP servers, plugins and sign-in stay exactly as they are in the terminal,
+because it *is* the same Claude Code underneath.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png">
+  <img src="docs/screenshots/chat-light.png" alt="Clichat showing a chat in which Claude adds a --json flag to a command-line tool: tool rows for Read, Edit and Bash, a JSON code block with a Copy button, the chat history grouped by date in the sidebar, and the usage meter under the message box." width="900">
+</picture>
+
+## How it works
 
 ```
-┌──────────────────── Clichat (Rust + GPUI) ────────────────────┐
-│                                                                │
-│  chat window   ◄── JSON events ───  claude -p                  │
-│  (messages,                         --input-format stream-json │
-│   tool rows,   ─── your messages ─► --output-format stream-json│
-│   permission                        --permission-prompt-tool   │
-│   cards)                              stdio                    │
-└────────────────────────────────────────────────────────────────┘
+ ┌───────────────────────┐   your messages (JSON)    ┌───────────────────────────────┐
+ │ Clichat window        │ ────────────────────────> │ claude -p                     │
+ │ messages, tool rows,  │                           │   --input-format  stream-json │
+ │ permission cards      │ <──────────────────────── │   --output-format stream-json │
+ └───────────────────────┘   events, one per line    └───────────────────────────────┘
 ```
+
+Clichat starts `claude` as a hidden child process and talks to it over
+stream-json. It never calls the Claude API itself and sends nothing anywhere on
+its own.
 
 ## Features
 
-- Streaming answers with Markdown, code highlighting and a Copy button on every block.
-- Tool calls grouped into compact rows; each opens to show the command, diff or output
-  in its own scrollable box.
-- Permission requests answered inside the chat (allow once, allow for the session, deny).
-- Every chat on the machine, including the ones started in the terminal: grouped by date
-  or by working folder, starred, renamed, deleted, and searched by title *or* content.
-- Folder, permission-mode, model and effort pickers; `@` file mentions and `/` commands;
-  attachments by drag and drop.
-- Find in chat, a turn index for long chats, export to Markdown, clickable file paths.
-- Usage meter for the 5-hour and weekly limits, desktop notifications when Claude
-  finishes or needs an answer while the window is in the background.
-- Every error explains what happened, why, and how to fix it.
-- Light and dark themes (the first launch follows the system).
+**Reading**
+
+- Streaming answers with Markdown, syntax highlighting and a Copy button on every code block.
+- Tool calls grouped into compact rows; each opens to show the command, the edit or the output in its own scrollable box.
+- Find in chat, a turn index for jumping through long chats, export to Markdown and clickable file paths.
+
+**Working**
+
+- Permission requests answered inside the chat: allow once, allow for the session, or deny.
+- Folder, permission-mode, model and effort pickers; `@` to mention files, `/` for commands; attachments by drag and drop.
+- A usage meter for the 5-hour and weekly limits, and desktop notifications when Claude finishes or needs an answer while the window is in the background.
+
+**History**
+
+- Every chat on the machine, including the ones started in the terminal.
+- Grouped by date (Today, Yesterday, Last week, Last 30 days, Older) or by working folder; star, rename, delete, and search by title *or* content.
+
+**Everywhere**
+
+- Every error says what happened, why, and how to fix it.
+- Light and dark themes; the first launch follows the system.
 
 ## Requirements
 
-- Windows 10/11 or Linux (X11 or Wayland).
-- [Claude Code](https://code.claude.com/docs/en/setup) installed and signed in.
-  Clichat checks for it and tells you if it is missing.
+- Windows 10 or 11, or Linux with X11 or Wayland.
+- [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in. Clichat checks for it and explains what to do if it is missing.
 
 ## Install
 
-Download `Clichat-Setup-<version>.exe` from the Releases page and run it. Setup
-installs for your account only (no administrator rights), adds a Start menu
-entry, and registers an uninstaller in **Settings › Apps**. Uninstalling keeps
-your chat history unless you choose otherwise: it belongs to Claude Code and is
-shared with the terminal.
+Download the setup file for your system from the [Releases](../../releases) page.
+
+<img src="docs/screenshots/setup.png" alt="The Clichat setup wizard: steps on the left, and a welcome page confirming that Claude Code was found." width="560">
+
+**Windows**: run `Clichat-Setup-<version>.exe`. It installs for your account
+only, without administrator rights, adds a Start menu entry (and a desktop
+shortcut if you want one) and registers an uninstaller in **Settings › Apps**.
+
+**Linux**: make the file executable and run it:
+
+```sh
+chmod +x clichat-setup-<version>-linux-x86_64
+./clichat-setup-<version>-linux-x86_64
+```
+
+It installs to `~/.local/opt/clichat`, adds a menu entry, and links a `clichat`
+command into `~/.local/bin`.
+
+Running setup again updates Clichat in place and keeps your choices. If any step
+fails, everything it changed is undone.
+
+### Uninstall
+
+Use **Settings › Apps › Clichat** on Windows, or run `~/.local/opt/clichat/uninstall`
+on Linux. Your chat history is kept unless you tick the box to delete it: it
+belongs to Claude Code and is shared with the terminal.
 
 ## Build from source
 
-You need a recent stable Rust toolchain.
+You need a recent stable Rust toolchain. On Linux, install the libraries GPUI
+needs first (Debian and Ubuntu package names):
 
-```
-cargo run -p clichat            # the app
-cargo run -p clichat-setup      # the setup wizard (nothing to install without a payload)
-```
-
-On Linux, install the GPUI system libraries first (Debian/Ubuntu names):
-
-```
+```sh
 sudo apt install build-essential pkg-config clang cmake libxkbcommon-dev \
   libxkbcommon-x11-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers \
   libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libssl-dev libzstd-dev
 ```
 
+Then:
+
+```sh
+cargo run -p clichat           # the app
+cargo test --workspace         # the tests
+```
+
 To build the setup file people download:
 
-```
-powershell -File scripts/package.ps1   # Windows → dist/Clichat-Setup-<version>.exe
-sh scripts/package.sh                  # Linux   → dist/clichat-setup-<version>-linux-x86_64
+```sh
+powershell -File scripts/package.ps1   # Windows: dist/Clichat-Setup-<version>.exe
+sh scripts/package.sh                  # Linux:   dist/clichat-setup-<version>-linux-x86_64
 ```
 
-### Layout
+### Project layout
 
-| Crate | What it holds |
+| Path | What it holds |
 | --- | --- |
-| `crates/core` (`clichat-core`) | Everything without a UI: talking to the CLI, the conversation model, chat history, settings, error explanations, platform differences. Unit-tested. |
-| `crates/app` (`clichat`) | The window, built with GPUI (the UI framework from the Zed editor) through GPUI Kit. |
-| `crates/setup` (`clichat-setup`) | The installer and uninstaller (one program). |
+| `crates/core` (`clichat-core`) | Everything without a UI: the CLI process, the conversation model, chat history, settings, sign-in, usage, error explanations and platform differences. Unit-tested. |
+| `crates/app` (`clichat`) | The window, built with GPUI (the UI framework of the Zed editor) through GPUI Kit. |
+| `crates/setup` (`clichat-setup`) | The installer and uninstaller, one program. |
+| `scripts/` | Packaging for Windows and Linux. |
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and suggest
+features, and [SECURITY.md](SECURITY.md) for reporting a vulnerability
+privately. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
