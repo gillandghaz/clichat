@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The setup window: a step rail on the left, one page on the right, and a
 //! footer with Back / Next. The same window runs the installer and the
 //! uninstaller.
@@ -10,12 +13,11 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::path::PathBuf;
 
-const LICENSE: &str = include_str!("../../../LICENSE.md");
+const LICENSE: &str = include_str!("../../../LICENSE");
 const VERSION: &str = install::VERSION;
 const RAIL: f32 = 196.;
 const INSTALL_GUIDE: &str = "https://code.claude.com/docs/en/setup";
@@ -64,7 +66,6 @@ pub struct Wizard {
     dark: bool,
     step: Step,
     claude: ClaudeCheck,
-    accepted: bool,
     dir: PathBuf,
     start_menu: bool,
     desktop: bool,
@@ -85,7 +86,6 @@ impl Wizard {
             dark,
             step: if mode == Mode::Install { Step::Welcome } else { Step::Confirm },
             claude: ClaudeCheck::Checking,
-            accepted: false,
             dir: install::default_dir(),
             start_menu: true,
             desktop: false,
@@ -128,10 +128,8 @@ impl Wizard {
         }
         let Ok(step) = std::env::var("SETUP_TEST_STEP") else { return };
         if step == "run" {
-            self.accepted = true;
             return;
         }
-        self.accepted = step != "license";
         self.step = match step.as_str() {
             "license" => Step::License,
             "location" => Step::Location,
@@ -502,7 +500,14 @@ impl Wizard {
                 })
                 .child(self.claude_note(c, cx)),
             (Step::License, _) => body
-                .child(self.heading("License", "Please read the terms before installing.", c))
+                .child(self.heading("License", "Clichat is free software under the GNU General Public License, version 3 or later.", c))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(c.ink2)
+                        .mb_3()
+                        .child("You don't need to accept it to use Clichat. It lets you share and change Clichat, as long as what you share keeps the author's notices and the same license."),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -520,12 +525,13 @@ impl Wizard {
                                 .track_scroll(&self.license_scroll)
                                 .px_4()
                                 .py_3()
-                                .text_size(px(12.5))
-                                .child(TextView::markdown("license-text", LICENSE.to_string())),
+                                .font_family(crate::style::MONO)
+                                .text_size(px(11.))
+                                .text_color(c.ink2)
+                                .child(LICENSE.to_string()),
                         )
                         .vertical_scrollbar(&self.license_scroll),
-                )
-                .child(div().mt_3().child(self.check("accept", "I accept the license terms", self.accepted, |w, v| w.accepted = v, cx))),
+                ),
             (Step::Location, _) => body
                 .child(self.heading("Where to install", "Clichat installs for you only. No administrator rights needed.", c))
                 .child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c.ink3).mb_1p5().child("FOLDER"))
@@ -679,13 +685,9 @@ impl Wizard {
                     .child(Button::new("next").primary().label("Next").on_click(cx.listener(|this, _, _, cx| this.next(cx))));
             }
             (Step::License, _) => {
-                right = right.child(Button::new("back").ghost().label("Back").on_click(cx.listener(|this, _, _, cx| this.back(cx)))).child(
-                    Button::new("next")
-                        .primary()
-                        .label("Next")
-                        .disabled(!self.accepted)
-                        .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
-                );
+                right = right
+                    .child(Button::new("back").ghost().label("Back").on_click(cx.listener(|this, _, _, cx| this.back(cx))))
+                    .child(Button::new("next").primary().label("Next").on_click(cx.listener(|this, _, _, cx| this.next(cx))));
             }
             (Step::Location, _) => {
                 right = right
@@ -724,7 +726,7 @@ impl Wizard {
             .border_t_1()
             .border_color(c.line2)
             .child(div().text_size(px(11.5)).text_color(c.ink3).child(match self.mode {
-                Mode::Install => "Free for personal and noncommercial use",
+                Mode::Install => "Free software under the GNU GPL v3 or later",
                 Mode::Uninstall => "",
             }))
             .child(right)

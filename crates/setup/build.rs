@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Embeds the setup icon and version info into the Windows executable, and
 //! what setup installs (scripts/package.ps1 sets both):
 //! - CLICHAT_PAYLOAD: the release build of Clichat. Without it, setup builds
@@ -21,7 +24,7 @@ fn main() {
             .set("ProductName", "Clichat")
             .set("FileDescription", "Clichat Setup")
             .set("CompanyName", "Clichat contributors")
-            .set("LegalCopyright", "PolyForm Strict License 1.0.0");
+            .set("LegalCopyright", "Copyright (C) 2026 gillandghaz and Clichat contributors. GPL-3.0-or-later.");
         if let Err(e) = res.compile() {
             println!("cargo:warning=icon resource not embedded: {e}");
         }

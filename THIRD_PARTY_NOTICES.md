@@ -1,7 +1,7 @@
 # Third-party notices
 
-Clichat itself is licensed under the PolyForm Strict License 1.0.0 (see
-LICENSE.md). It includes or links the following third-party components, which
+Clichat itself is licensed under the GNU General Public License, version 3 or
+later (see LICENSE). It includes or links the following third-party components, which
 remain under their own licenses.
 
 ## Fonts (embedded)

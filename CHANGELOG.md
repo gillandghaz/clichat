@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Clichat is now free software under the GNU General Public License, version 3
+  or later (previously the PolyForm Strict License 1.0.0). Contributions are
+  welcome; see CONTRIBUTING.md.
+- The setup wizard shows the license as information instead of asking you to
+  accept it, as the GPL does not need to be accepted to run the program.
+
 ### Fixed
 
 - Help buttons on error cards open the current Claude Code setup, billing and

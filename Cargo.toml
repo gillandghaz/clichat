@@ -5,7 +5,7 @@ members = ["crates/core", "crates/app", "crates/setup"]
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-license = "PolyForm-Strict-1.0.0"
+license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 gpui-kit = { version = "1.0", features = ["syntect"] }

@@ -27,7 +27,7 @@ allow = [
     "0BSD",
 ]
 
-# Our own crates (PolyForm Strict) are not published.
+# Our own crates are not published to crates.io.
 [licenses.private]
 ignore = true
 
