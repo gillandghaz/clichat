@@ -76,9 +76,22 @@ pub enum Item {
 pub enum Signal {
     SessionStarted(String),
     Status(String),
+    /// The CLI is retrying a failed request by itself and will try again after `delay_ms`.
+    Retrying {
+        attempt: u64,
+        max: u64,
+        delay_ms: u64,
+        rate_limited: bool,
+    },
     WaitingForUser,
-    TurnEnded { session_id: Option<String>, error: bool },
-    Handshake { commands: Value, models: Value },
+    TurnEnded {
+        session_id: Option<String>,
+        error: bool,
+    },
+    Handshake {
+        commands: Value,
+        models: Value,
+    },
     RateLimit(Value),
 }
 
@@ -482,10 +495,12 @@ impl Conversation {
                         self.msg_thinking = n;
                     }
                 }
-                Some("api_retry") => {
-                    let attempt = ev["attempt"].as_u64().unwrap_or(1);
-                    out.push(Signal::Status(format!("Connection problem, retrying (attempt {attempt})")));
-                }
+                Some("api_retry") => out.push(Signal::Retrying {
+                    attempt: ev["attempt"].as_u64().unwrap_or(1),
+                    max: ev["max_retries"].as_u64().unwrap_or(0),
+                    delay_ms: ev["retry_delay_ms"].as_u64().unwrap_or(0),
+                    rate_limited: ev["error"] == "rate_limit" || ev["error_status"] == 429,
+                }),
                 _ => {}
             },
             Some("stream_event") if parent.is_none() => {
