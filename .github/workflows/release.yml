@@ -18,6 +18,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: powershell -File scripts/package.ps1
+      # The executables must run on a fresh Windows, without the Visual C++ Redistributable.
+      - name: Check that no setup file needs VCRUNTIME140.dll
+        shell: pwsh
+        run: |
+          # The app and uninstaller are packed inside setup, so check the unpacked builds too.
+          $hits = Select-String -Path dist/*.exe, target/package/*.exe -Pattern "VCRUNTIME140" -SimpleMatch -List
+          if ($hits) { $hits; throw "A setup file still links the Visual C++ runtime dynamically" }
+          "OK: no dependency on VCRUNTIME140.dll"
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -25,7 +33,8 @@ jobs:
 
   linux:
     name: Linux setup
-    runs-on: ubuntu-latest
+    # The oldest supported Ubuntu: what is built here runs on glibc 2.35 and newer.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
       - name: Linux system libraries for GPUI
@@ -36,6 +45,14 @@ jobs:
             libfontconfig-dev libfreetype-dev libssl-dev libzstd-dev
       - uses: dtolnay/rust-toolchain@stable
       - run: sh scripts/package.sh
+      # What is built here must run on glibc 2.35 (Ubuntu 22.04, Debian 12).
+      - name: Check the glibc version the setup needs
+        run: |
+          need=$(objdump -T dist/clichat-setup-*-linux-x86_64 | grep -o "GLIBC_[0-9.]*" | sort -V | tail -n 1)
+          echo "Needs $need"
+          [ "$(printf "%s
+GLIBC_2.35
+" "$need" | sort -V | tail -n 1)" = "GLIBC_2.35" ] || { echo "Needs a newer glibc than 2.35"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: linux

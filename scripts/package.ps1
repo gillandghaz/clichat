@@ -19,6 +19,10 @@ function Invoke-Cargo([string[]]$CargoArgs) {
     if ($LASTEXITCODE -ne 0) { throw "cargo $($CargoArgs -join ' ') failed (exit $LASTEXITCODE)" }
 }
 
+# Link the C runtime into the executables, so they run on a fresh Windows
+# without the Visual C++ Redistributable (VCRUNTIME140.dll).
+$env:RUSTFLAGS = "-C target-feature=+crt-static"
+
 $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 $work = Join-Path $root 'target\package'
 $dist = Join-Path $root 'dist'
