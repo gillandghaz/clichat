@@ -646,7 +646,8 @@ impl ChatApp {
             self.finish_rename(false, cx);
         } else if self.find.is_some() {
             self.toggle_find(window, cx);
-        } else if self.running {
+        } else if self.running || self.can_pause_auto_continue() {
+            // Stops Claude, or while idle pauses auto-continue (and any countdown).
             self.stop(&StopClaude, window, cx);
         } else {
             return false;

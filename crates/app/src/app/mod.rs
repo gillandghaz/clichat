@@ -1416,13 +1416,22 @@ impl ChatApp {
         cx.notify();
     }
 
+    /// Whether Esc while idle has something to pause: auto-continue is on and
+    /// not paused yet, or an automatic continue is counting down.
+    pub(super) fn can_pause_auto_continue(&self) -> bool {
+        self.resume.is_some() || (!self.settings.no_auto_continue && !self.auto_paused)
+    }
+
     fn stop(&mut self, _: &StopClaude, _: &mut Window, cx: &mut Context<Self>) {
         if !self.running {
             // Esc pauses auto-continue (and cancels a countdown) until you send a message.
             if !self.settings.no_auto_continue {
                 self.auto_paused = true;
+            }
+            if self.resume.is_some() {
                 self.cancel_resume(cx);
             }
+            cx.notify();
             return;
         }
         self.conv.interrupted = true;

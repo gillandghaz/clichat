@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Esc while Claude is idle now pauses auto-continue and cancels an automatic
+  continue that is counting down. It used to do nothing unless Claude was
+  working.
+
 ## [0.2.3] - 2027-04-11
 
 ### Added

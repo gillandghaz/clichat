@@ -884,7 +884,7 @@ impl ChatApp {
             .child(row(&["Enter"], "send, or queue while Claude works"))
             .child(row(&["Ctrl", "Enter"], "send now while Claude works"))
             .child(row(&["Shift", "Enter"], "new line"))
-            .child(row(&["Esc"], "stop Claude"))
+            .child(row(&["Esc"], "stop Claude, or pause auto-continue"))
             .child(row(&["Ctrl", "F"], "find in chat"))
             .child(row(&["Alt", "↑", "↓"], "jump between your messages"))
             .child(row(&["Ctrl", "B"], "hide sidebar"))
