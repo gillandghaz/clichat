@@ -806,8 +806,9 @@ mod tests {
         let s = c.apply(&json!({"type":"system","subtype":"status","status":"requesting"}));
         assert_eq!(s, vec![Signal::Status("Waiting for Claude".into())]);
         let id = crate::cli::new_uuid();
-        assert_eq!((id.len(), &id[14..15]), (36, "4"), "a version-4 UUID: {id}");
-        assert_ne!(id, crate::cli::new_uuid());
+        // Checked without printing the values: CodeQL treats a logged UUID as sensitive.
+        assert!(id.len() == 36 && &id[14..15] == "4", "not a version-4 UUID");
+        assert!(id != crate::cli::new_uuid(), "two UUIDs came out equal");
     }
 
     #[test]
