@@ -1,0 +1,32 @@
+name: CodeQL
+
+# Code scanning needs a public repository, or GitHub Code Security on a
+# private one. The job runs when the repository is public, or when the
+# repository variable CODE_SCANNING is set to "true" (needed for the weekly
+# scheduled run, whose event carries no repository details).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze (Rust)
+    if: github.event.repository.private == false || vars.CODE_SCANNING == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: rust
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:rust
