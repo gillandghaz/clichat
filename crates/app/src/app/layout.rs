@@ -1038,7 +1038,16 @@ impl ChatApp {
                 _ => format!("{}h {:02}m", secs / 3600, (secs % 3600) / 60),
             };
             let tokens = clichat_core::conversation::short_count(self.conv.output_tokens());
-            let phase = if self.status.is_empty() { "Working".to_string() } else { self.status.clone() };
+            let mut phase = if self.status.is_empty() { "Working".to_string() } else { self.status.clone() };
+            // The CLI retries by itself: say when the next try is, like the terminal.
+            if let Some(r) = &self.retry {
+                let left = r.until.saturating_duration_since(Instant::now()).as_secs();
+                phase = if r.max > 0 {
+                    format!("{phase} · retrying in {left}s · attempt {} of {}", r.attempt, r.max)
+                } else {
+                    format!("{phase} · retrying in {left}s")
+                };
+            }
             // Three dots, one lit at a time: steady motion at the repaint rate.
             let lit = (ms / 250 % 3) as usize;
             let dots = div()
@@ -1155,7 +1164,65 @@ impl ChatApp {
                     ),
             );
         }
-        if !self.running && self.queue.is_empty() && background.is_none() {
+        // After a failed turn: the automatic continue, with a way out.
+        if !self.running
+            && let Some(r) = &self.resume
+        {
+            let now = jiff::Timestamp::now().as_second();
+            let left = (r.at - now).max(0);
+            let countdown = match left {
+                0..=59 => format!("{left}s"),
+                60..=3599 => format!("{}m {:02}s", left / 60, left % 60),
+                _ => format!("{}h {:02}m", left / 3600, (left % 3600) / 60),
+            };
+            let text = if r.limit {
+                let at = jiff::Timestamp::from_second(r.at)
+                    .map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%-I:%M %p").to_string())
+                    .unwrap_or_default();
+                format!("Usage limit reached. Continuing at {at} (in {countdown})")
+            } else {
+                format!("Connection problem. Continuing in {countdown} (attempt {} of {})", r.attempt, RESUME_WAITS.len())
+            };
+            let link = |id: &'static str, label: &'static str| {
+                div()
+                    .id(id)
+                    .flex_none()
+                    .px_2()
+                    .h(px(22.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.))
+                    .text_size(px(12.))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(c.hover))
+                    .child(label)
+            };
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .pl_2()
+                    .pr_1()
+                    .h(px(28.))
+                    .rounded(px(8.))
+                    .bg(c.warn.opacity(0.1))
+                    .child(icon("retry", c.warn).size(px(13.)))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(c.ink2).child(text))
+                    .child(
+                        link("resume-now", "Continue now")
+                            .text_color(c.accent)
+                            .on_click(cx.listener(|this, _, _, cx| this.continue_now(cx))),
+                    )
+                    .child(
+                        link("resume-cancel", "Cancel")
+                            .text_color(c.ink3)
+                            .tooltip(tip("Don't continue automatically", &["Esc"]))
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_resume(cx))),
+                    ),
+            );
+        }
+        if !self.running && self.queue.is_empty() && background.is_none() && self.resume.is_none() {
             return div();
         }
         div().pl_5().pr(px(GUTTER)).flex_none().child(col)
@@ -1406,6 +1473,29 @@ impl ChatApp {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.settings.quiet = !this.settings.quiet;
                             this.settings.save();
+                            cx.notify();
+                        })),
+                    )
+                    .child(div().mt_1().pt_1p5().border_t_1().border_color(c.line2).child(title("Updates")))
+                    .child(
+                        self.option_row(
+                            "updates".into(),
+                            "download",
+                            "Check for updates".into(),
+                            "Ask GitHub now and then; nothing is installed until you press Update".into(),
+                            !self.settings.no_update_checks,
+                            false,
+                            c,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.settings.no_update_checks = !this.settings.no_update_checks;
+                            this.settings.save();
+                            if this.settings.no_update_checks {
+                                this.new_release = None;
+                                this.clear_banner("update");
+                            } else {
+                                this.update_checked = None;
+                            }
                             cx.notify();
                         })),
                     )

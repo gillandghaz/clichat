@@ -16,6 +16,7 @@ use clichat_core::errors::{self, ErrorKind, Explained, Fix};
 use clichat_core::platform;
 use clichat_core::sessions::{self, SessionInfo};
 use clichat_core::settings::{Settings, Theme as ThemeChoice, models_from_handshake};
+use clichat_core::update::{self, Release};
 use clichat_core::usage::{self, Usage};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::*;
@@ -58,6 +59,26 @@ struct Queued {
     msg: Value,
 }
 
+/// The CLI is retrying a request: until when, and which attempt.
+#[derive(Clone)]
+struct Retry {
+    until: Instant,
+    attempt: u64,
+    max: u64,
+}
+
+/// Continuing by itself after the turn failed: at what time (Unix seconds),
+/// which attempt, and whether it waits for a usage limit to reset.
+#[derive(Clone)]
+pub(super) struct Resume {
+    pub(super) at: i64,
+    pub(super) attempt: u32,
+    pub(super) limit: bool,
+}
+
+/// Waits between automatic attempts after connection or server failures.
+const RESUME_WAITS: [i64; 5] = [10, 30, 60, 120, 300];
+
 /// A warning strip under the header (signed out, offline, limit…).
 #[derive(Clone)]
 struct Banner {
@@ -83,6 +104,14 @@ pub struct ChatApp {
     queue: Vec<Queued>,
     /// The repaint timer for the status line is running.
     ticking: bool,
+    /// A newer version on offer, and when GitHub was last asked.
+    new_release: Option<Release>,
+    update_checked: Option<Instant>,
+    /// The CLI's own retry in progress.
+    retry: Option<Retry>,
+    /// The automatic continue planned after a failed turn.
+    pub(super) resume: Option<Resume>,
+    resume_attempts: u32,
     session: OpenSession,
     sessions: Vec<SessionInfo>,
     sessions_loaded: bool,
@@ -160,6 +189,11 @@ impl ChatApp {
             turn_started: None,
             queue: vec![],
             ticking: false,
+            new_release: None,
+            update_checked: None,
+            retry: None,
+            resume: None,
+            resume_attempts: 0,
             session: OpenSession::default(),
             sessions: vec![],
             sessions_loaded: false,
@@ -236,6 +270,13 @@ impl ChatApp {
         if let Ok(text) = std::env::var("CHAT_TEST_SEND") {
             self.input.update(cx, |s, cx| s.set_value(text, window, cx));
             self.send(window, cx);
+        }
+        // CHAT_TEST_RESUME=connection|limit: show a planned automatic continue (far enough away not to fire).
+        if let Ok(kind) = std::env::var("CHAT_TEST_RESUME") {
+            let limit = kind == "limit";
+            let at = jiff::Timestamp::now().as_second() + if limit { 5400 } else { 600 };
+            self.resume = Some(Resume { at, attempt: 2, limit });
+            self.start_ticker(cx);
         }
         // CHAT_TEST_QUEUE=<message>: types and queues a message 4 s after start (Enter while Claude works).
         if let Ok(text) = std::env::var("CHAT_TEST_QUEUE") {
@@ -405,8 +446,102 @@ impl ChatApp {
         if old(self.usage_checked, if active { 120 } else { 600 }) || (reset_passed && old(self.usage_checked, 60)) {
             self.refresh_usage(cx);
         }
+        if old(self.update_checked, 6 * 3600) {
+            self.check_update(cx);
+        }
         // Keeps the "resets in …" countdowns current.
         cx.notify();
+    }
+
+    /* ---------------------------------------------------------- updates */
+
+    /// Asks GitHub whether a newer Clichat exists, unless that is turned off.
+    /// Nothing is downloaded until the person presses Update.
+    fn check_update(&mut self, cx: &mut Context<Self>) {
+        self.update_checked = Some(Instant::now());
+        if self.settings.no_update_checks {
+            return;
+        }
+        // Development builds only ask when testing, as CHAT_TEST_UPDATE=<pretend installed version>.
+        #[cfg(debug_assertions)]
+        let current = match std::env::var("CHAT_TEST_UPDATE") {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        #[cfg(not(debug_assertions))]
+        let current = update::VERSION.to_string();
+        let task = cx.background_spawn(async move { update::check_against(&current).map(|r| (r, current)) });
+        cx.spawn(async move |this, cx| {
+            // A failed check stays quiet: it is only a courtesy and runs again later.
+            if let Ok((Some(r), current)) = task.await {
+                this.update(cx, |this, cx| {
+                    if this.settings.skip_version.as_deref() != Some(r.version.as_str()) {
+                        this.offer_update(r, &current);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn offer_update(&mut self, r: Release, current: &str) {
+        self.set_banner(Banner {
+            key: "update",
+            bad: false,
+            icon: "download",
+            text: format!("Clichat {} is available. You have {current}.", r.version),
+            fixes: vec![Fix::Update, Fix::ReleaseNotes, Fix::SkipUpdate],
+        });
+        self.new_release = Some(r);
+    }
+
+    /// Update: download the setup file, check its size and SHA-256 against the
+    /// release, start it in update mode and close; it reopens Clichat.
+    fn install_update(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.new_release.clone() else { return };
+        if self.running {
+            self.set_banner(Banner {
+                key: "update",
+                bad: false,
+                icon: "download",
+                text: format!("Clichat {} is ready. Let Claude finish (or stop it), then press Update.", r.version),
+                fixes: vec![Fix::Update, Fix::ReleaseNotes],
+            });
+            cx.notify();
+            return;
+        }
+        self.set_banner(Banner {
+            key: "update",
+            bad: false,
+            icon: "download",
+            text: format!("Downloading Clichat {} and checking it…", r.version),
+            fixes: vec![],
+        });
+        cx.notify();
+        let task = cx.background_spawn(async move { update::download(&r).and_then(|setup| update::start_setup(&setup)) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    this.stop_process();
+                    cx.quit();
+                }
+                Err(why) => {
+                    this.set_banner(Banner {
+                        key: "update",
+                        bad: true,
+                        icon: "alert",
+                        text: format!("The update didn't finish. {why}"),
+                        fixes: vec![Fix::Update, Fix::ReleaseNotes],
+                    });
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Reads plan usage with the CLI's local `/usage` (no tokens used).
@@ -526,6 +661,8 @@ impl ChatApp {
     }
 
     fn open_session(&mut self, info: SessionInfo, window: &mut Window, cx: &mut Context<Self>) {
+        self.resume = None;
+        self.resume_attempts = 0;
         if self.running {
             return;
         }
@@ -584,6 +721,8 @@ impl ChatApp {
     }
 
     fn new_chat(&mut self, _: &NewChat, window: &mut Window, cx: &mut Context<Self>) {
+        self.resume = None;
+        self.resume_attempts = 0;
         if self.running {
             return;
         }
@@ -742,7 +881,14 @@ impl ChatApp {
     fn on_signal(&mut self, s: Signal, cx: &mut Context<Self>) {
         match s {
             Signal::SessionStarted(id) => self.session.id = Some(id),
-            Signal::Status(t) => self.status = t,
+            Signal::Status(t) => {
+                self.retry = None;
+                self.status = t;
+            }
+            Signal::Retrying { attempt, max, delay_ms, rate_limited } => {
+                self.retry = Some(Retry { until: Instant::now() + Duration::from_millis(delay_ms), attempt, max });
+                self.status = if rate_limited { "Rate limited".into() } else { "Connection problem".into() };
+            }
             Signal::WaitingForUser => {
                 self.status = "Waiting for your answer".into();
                 let ask = self.conv.items.iter().rev().find_map(|it| match it {
@@ -806,8 +952,10 @@ impl ChatApp {
                 self.refresh_sessions(cx);
                 self.refresh_usage(cx);
                 self.maybe_title(cx);
-                // Next queued message, unless you stopped Claude.
-                if !self.conv.interrupted && !self.queue.is_empty() {
+                self.retry = None;
+                self.plan_resume(error, cx);
+                // Next queued message, unless you stopped Claude or it will continue by itself.
+                if !self.conv.interrupted && self.resume.is_none() && !self.queue.is_empty() {
                     let q = self.queue.remove(0);
                     self.dispatch(q, cx);
                 }
@@ -969,8 +1117,10 @@ impl ChatApp {
         }
     }
 
-    /// Starts a new turn with a message.
+    /// Starts a new turn with a message. Anything you send replaces a planned
+    /// automatic continue.
     fn dispatch(&mut self, q: Queued, cx: &mut Context<Self>) {
+        self.resume = None;
         self.conv.add_user(&q.text, q.names, q.image_count);
         self.deliver(q.msg, cx);
     }
@@ -989,33 +1139,100 @@ impl ChatApp {
         cx.notify();
     }
 
-    /// Repaints a few times a second while Claude works, for the spinner and
-    /// the stopwatch; stops by itself when the turn ends.
+    /// Repaints while Claude works (four times a second, for the spinner and
+    /// stopwatch) or while an automatic continue counts down (once a second);
+    /// stops by itself when neither is happening.
     fn start_ticker(&mut self, cx: &mut Context<Self>) {
         if self.ticking {
             return;
         }
         self.ticking = true;
         cx.spawn(async move |this, cx| {
+            let mut wait = 250;
             loop {
-                cx.background_executor().timer(Duration::from_millis(250)).await;
-                let go = this
+                cx.background_executor().timer(Duration::from_millis(wait)).await;
+                let next = this
                     .update(cx, |this, cx| {
-                        if this.running {
+                        this.tick_resume(cx);
+                        if this.running || this.resume.is_some() {
                             cx.notify();
-                            true
+                            Some(if this.running { 250 } else { 1000 })
                         } else {
                             this.ticking = false;
-                            false
+                            None
                         }
                     })
-                    .unwrap_or(false);
-                if !go {
-                    break;
+                    .ok()
+                    .flatten();
+                match next {
+                    Some(ms) => wait = ms,
+                    None => break,
                 }
             }
         })
         .detach();
+    }
+
+    /* ---------------------------------------------------- keep going */
+
+    /// After a failed turn, plans to continue by itself, as the terminal does:
+    /// soon after a connection or server problem (waiting longer each time),
+    /// or when a usage limit resets. Stopping Claude yourself plans nothing.
+    fn plan_resume(&mut self, error: bool, cx: &mut Context<Self>) {
+        if !error {
+            self.resume_attempts = 0;
+            return;
+        }
+        if self.conv.interrupted {
+            return;
+        }
+        let kind = self.conv.items.iter().rev().find_map(|it| match it {
+            Item::Error(e) => Some(e.kind.clone()),
+            _ => None,
+        });
+        let now = jiff::Timestamp::now().as_second();
+        match kind {
+            Some(ErrorKind::Offline | ErrorKind::Network | ErrorKind::ServerBusy | ErrorKind::ProcessCrashed) => {
+                let attempt = self.resume_attempts + 1;
+                if let Some(wait) = RESUME_WAITS.get(attempt as usize - 1) {
+                    self.resume_attempts = attempt;
+                    self.resume = Some(Resume { at: now + wait, attempt, limit: false });
+                }
+            }
+            Some(ErrorKind::UsageLimit(Some(reset))) => {
+                self.resume = Some(Resume { at: reset.max(now) + 30, attempt: 1, limit: true });
+            }
+            _ => {}
+        }
+        if self.resume.is_some() {
+            self.start_ticker(cx);
+        }
+    }
+
+    /// Continues when the planned time has come.
+    fn tick_resume(&mut self, cx: &mut Context<Self>) {
+        let due = self.resume.as_ref().is_some_and(|r| jiff::Timestamp::now().as_second() >= r.at);
+        if due && !self.running {
+            self.continue_now(cx);
+        }
+    }
+
+    /// Sends "continue" to the same chat, like typing it in the terminal.
+    pub(super) fn continue_now(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.resume.take() else { return };
+        self.conv.push(Item::Notice(if r.limit {
+            "Your usage limit has reset: continuing automatically".into()
+        } else {
+            "Continuing automatically after the connection problem".into()
+        }));
+        let msg = cli::user_message("continue", &[]);
+        self.dispatch(Queued { text: "continue".into(), names: vec![], image_count: 0, msg }, cx);
+    }
+
+    pub(super) fn cancel_resume(&mut self, cx: &mut Context<Self>) {
+        self.resume = None;
+        self.resume_attempts = 0;
+        cx.notify();
     }
 
     /// Starts the process if needed and sends a user message.
@@ -1039,6 +1256,10 @@ impl ChatApp {
 
     fn stop(&mut self, _: &StopClaude, _: &mut Window, cx: &mut Context<Self>) {
         if !self.running {
+            // Esc also cancels an automatic continue that is counting down.
+            if self.resume.is_some() {
+                self.cancel_resume(cx);
+            }
             return;
         }
         self.conv.interrupted = true;
@@ -1076,6 +1297,20 @@ impl ChatApp {
             }
             Fix::ChooseFolder => self.choose_folder(cx),
             Fix::OpenUrl { url, .. } => cx.open_url(url),
+            Fix::Update => self.install_update(cx),
+            Fix::ReleaseNotes => {
+                if let Some(r) = &self.new_release {
+                    cx.open_url(&r.page);
+                }
+            }
+            Fix::SkipUpdate => {
+                if let Some(r) = self.new_release.take() {
+                    self.settings.skip_version = Some(r.version);
+                    self.settings.save();
+                }
+                self.clear_banner("update");
+                cx.notify();
+            }
         }
         cx.notify();
     }

@@ -545,6 +545,9 @@ pub(super) fn fix_button(f: Fix, id: SharedString, primary: bool, cx: &mut Conte
         Fix::UseDefaultModel => "Use default model".into(),
         Fix::ChooseFolder => "Choose folder".into(),
         Fix::OpenUrl { label, .. } => (*label).into(),
+        Fix::Update => "Update".into(),
+        Fix::ReleaseNotes => "What's new".into(),
+        Fix::SkipUpdate => "Skip this version".into(),
     };
     let b = Button::new(id).small().label(label);
     let b = if primary { b.primary() } else { b.outline() };
