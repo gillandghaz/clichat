@@ -73,7 +73,11 @@ fn main() {
         gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| {
                 #[allow(unused_mut)]
-                let mut w = Wizard::new(mode, dark, window, cx);
+                let update = std::env::args().any(|a| a == "--update");
+                let mut w = Wizard::new(mode, update, dark, window, cx);
+                if w.auto {
+                    w.start(cx);
+                }
                 // SETUP_TEST_STEP=run: do the real job without clicking through.
                 #[cfg(debug_assertions)]
                 if std::env::var("SETUP_TEST_STEP").is_ok_and(|s| s == "run") {

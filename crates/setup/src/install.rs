@@ -10,6 +10,7 @@
 //! is in use, so it doesn't stop halfway either.
 
 use clichat_core::platform::{self, APP_NAME};
+use clichat_core::update::{sha256_file, sha256_hex};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -86,6 +87,61 @@ pub struct Manifest {
     pub dir: PathBuf,
     pub start_menu: bool,
     pub desktop: bool,
+    /// SHA-256 of each installed program file, to detect damage later.
+    #[serde(default)]
+    pub files: std::collections::BTreeMap<String, String>,
+}
+
+/// The state of an existing installation's program files.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Health {
+    Good,
+    /// Installed by a version that recorded no checksums.
+    Unknown,
+    /// These files are missing or no longer match what was installed.
+    Damaged(Vec<String>),
+}
+
+/// Re-checks every installed program file against the install record.
+pub fn check_health(m: &Manifest) -> Health {
+    if m.files.is_empty() {
+        return Health::Unknown;
+    }
+    let bad: Vec<String> = m
+        .files
+        .iter()
+        .filter(|(name, want)| sha256_file(&m.dir.join(name)).map(|got| &got != *want).unwrap_or(true))
+        .map(|(name, _)| name.clone())
+        .collect();
+    if bad.is_empty() { Health::Good } else { Health::Damaged(bad) }
+}
+
+/// Reads back a file just written and compares it with the original.
+fn verify_written(path: &Path, want: &str, what: &str) -> Result<(), Failure> {
+    match sha256_file(path) {
+        Ok(got) if got == want => Ok(()),
+        _ => Err(Failure::new(
+            format!("{what} wasn't written correctly"),
+            "What is on disk differs from the original: the disk may be full or failing, or another program (such as an antivirus) changed the file.",
+            "Free some space or choose another folder, then press Try again.",
+        )),
+    }
+}
+
+/// Update mode: the app closes itself after starting setup; wait (up to 30 s)
+/// until its file is no longer in use.
+fn wait_until_closed(exe: &Path, send: &impl Fn(Event)) {
+    for i in 0..60 {
+        match std::fs::OpenOptions::new().write(true).open(exe) {
+            Err(e) if matches!(e.raw_os_error(), Some(32) | Some(33)) => {
+                if i == 0 {
+                    send(Event::Step(0.01, format!("Waiting for {APP_NAME} to close")));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            _ => return,
+        }
+    }
 }
 
 pub struct Removal {
@@ -103,15 +159,17 @@ pub fn needed_bytes() -> u64 {
     payload::APP_SIZE + uninstaller
 }
 
-/// Unpacks one embedded file.
-fn unpack(packed: &[u8], what: &str) -> Result<Vec<u8>, Failure> {
-    miniz_oxide::inflate::decompress_to_vec(packed).map_err(|e| {
-        Failure::new(
-            format!("Couldn't unpack {what}"),
-            format!("This setup file is damaged ({e:?}); it may not have downloaded completely."),
-            "Download the setup file again, then run the new copy.",
-        )
-    })
+/// Unpacks one embedded file and checks it against the checksum recorded
+/// when setup was built.
+fn unpack(packed: &[u8], what: &str, sha256: &str) -> Result<Vec<u8>, Failure> {
+    let damaged =
+        |why: String| Failure::new(format!("Couldn't unpack {what}"), why, "Download the setup file again, then run the new copy.");
+    let bytes = miniz_oxide::inflate::decompress_to_vec(packed)
+        .map_err(|e| damaged(format!("This setup file is damaged ({e:?}); it may not have downloaded completely.")))?;
+    if !sha256.is_empty() && sha256_hex(&bytes) != sha256 {
+        return Err(damaged("This setup file is damaged: what it carries doesn't match its checksum.".into()));
+    }
+    Ok(bytes)
 }
 
 pub fn default_dir() -> PathBuf {
@@ -130,8 +188,25 @@ fn read_manifest(dir: &Path) -> Option<Manifest> {
     serde_json::from_str(&text).ok()
 }
 
+/// Debug builds only: SETUP_TEST_DIR makes setup a sandbox that writes its
+/// files there and leaves the registry and shortcuts alone.
+fn sandbox() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        std::env::var_os("SETUP_TEST_DIR").map(PathBuf::from)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
+}
+
 /// The Clichat already on this machine, if any: where and which version.
 pub fn existing() -> Option<Manifest> {
+    // Tests install into a scratch folder and must not see the real installation.
+    if let Some(dir) = sandbox() {
+        return read_manifest(&dir);
+    }
     #[cfg(windows)]
     {
         use winreg::{RegKey, enums::HKEY_CURRENT_USER};
@@ -244,8 +319,11 @@ impl Journal {
     }
 }
 
-pub fn install(plan: Manifest, send: impl Fn(Event)) {
+pub fn install(plan: Manifest, wait_for_app: bool, send: impl Fn(Event)) {
     let mut journal = Journal(vec![]);
+    if wait_for_app {
+        wait_until_closed(&app_path(&plan.dir), &send);
+    }
     match install_steps(&plan, &mut journal, &send) {
         Ok(()) => {
             journal.commit();
@@ -268,7 +346,8 @@ fn install_steps(plan: &Manifest, j: &mut Journal, send: &impl Fn(Event)) -> Res
         ));
     };
     send(Event::Step(0.02, format!("Unpacking {APP_EXE}")));
-    let app = &unpack(packed, APP_EXE)?;
+    let app = &unpack(packed, APP_EXE, payload::APP_SHA256)?;
+    let app_hash = sha256_hex(app);
     let dir = &plan.dir;
     let pace = || std::thread::sleep(std::time::Duration::from_millis(120));
 
@@ -279,17 +358,20 @@ fn install_steps(plan: &Manifest, j: &mut Journal, send: &impl Fn(Event)) -> Res
     send(Event::Step(0.2, format!("Copying {APP_EXE}")));
     let exe = app_path(dir);
     j.put(&exe, app).map_err(|e| Failure::io(format!("Couldn't copy {APP_EXE}"), &e))?;
+    verify_written(&exe, &app_hash, APP_EXE)?;
     #[cfg(not(windows))]
     set_executable(&exe).map_err(|e| Failure::io(format!("Couldn't make {APP_EXE} runnable"), &e))?;
     pace();
 
     send(Event::Step(0.4, format!("Copying {UNINSTALL_EXE}")));
     let me = match payload::UNINSTALLER {
-        Some(packed) => unpack(packed, UNINSTALL_EXE)?,
+        Some(packed) => unpack(packed, UNINSTALL_EXE, payload::UNINSTALLER_SHA256)?,
         None => std::env::current_exe().and_then(std::fs::read).map_err(|e| Failure::io("Couldn't read this setup file", &e))?,
     };
     let uninstaller = dir.join(UNINSTALL_EXE);
     j.put(&uninstaller, &me).map_err(|e| Failure::io(format!("Couldn't copy {UNINSTALL_EXE}"), &e))?;
+    let uninstaller_hash = sha256_hex(&me);
+    verify_written(&uninstaller, &uninstaller_hash, UNINSTALL_EXE)?;
     #[cfg(not(windows))]
     set_executable(&uninstaller).map_err(|e| Failure::io(format!("Couldn't make {UNINSTALL_EXE} runnable"), &e))?;
     pace();
@@ -297,11 +379,16 @@ fn install_steps(plan: &Manifest, j: &mut Journal, send: &impl Fn(Event)) -> Res
     send(Event::Step(0.55, "Saving the install record".into()));
     let mut m = plan.clone();
     m.version = VERSION.into();
+    m.files = [(APP_EXE.to_string(), app_hash), (UNINSTALL_EXE.to_string(), uninstaller_hash)].into();
     let text = serde_json::to_string_pretty(&m).unwrap_or_default();
     j.put(&dir.join(MANIFEST), text.as_bytes()).map_err(|e| Failure::io("Couldn't save the install record", &e))?;
     pace();
 
     // Shortcuts are written fresh every time; an unchecked box removes an old one.
+    if sandbox().is_some() {
+        send(Event::Step(0.85, "Sandbox: skipping shortcuts and system entries".into()));
+        return Ok(());
+    }
     send(Event::Step(0.7, "Creating shortcuts".into()));
     for (want, path) in [(plan.start_menu, start_menu_shortcut()), (plan.desktop, desktop_shortcut())] {
         let Some(path) = path else { continue };
@@ -458,16 +545,18 @@ fn uninstall_steps(r: &Removal, send: &impl Fn(Event)) -> Result<(), Failure> {
     }
     pace();
 
-    send(Event::Step(0.3, "Removing shortcuts".into()));
-    for p in [start_menu_shortcut(), desktop_shortcut()].into_iter().flatten() {
-        // Only our own shortcut names; harmless when they don't exist.
-        let _ = std::fs::remove_file(p);
-    }
-    pace();
+    if sandbox().is_none() {
+        send(Event::Step(0.3, "Removing shortcuts".into()));
+        for p in [start_menu_shortcut(), desktop_shortcut()].into_iter().flatten() {
+            // Only our own shortcut names; harmless when they don't exist.
+            let _ = std::fs::remove_file(p);
+        }
+        pace();
 
-    send(Event::Step(0.45, "Removing the system entries".into()));
-    unregister();
-    pace();
+        send(Event::Step(0.45, "Removing the system entries".into()));
+        unregister();
+        pace();
+    }
 
     send(Event::Step(0.6, "Removing program files".into()));
     for f in [exe.clone(), dir.join(MANIFEST)] {

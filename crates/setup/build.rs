@@ -8,6 +8,7 @@
 //! - CLICHAT_UNINSTALLER: this same program built without a payload, so the
 //!   installed uninstaller is small. Without it, setup copies itself.
 
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 fn main() {
@@ -31,13 +32,14 @@ fn main() {
     }
 }
 
-/// `pub const NAME: Option<&[u8]>` (deflate-compressed) and `NAME_SIZE`
-/// (bytes once unpacked), filled from the file the env var names.
+/// `pub const NAME: Option<&[u8]>` (deflate-compressed), `NAME_SIZE` (bytes
+/// once unpacked) and `NAME_SHA256` (of the unpacked bytes, so setup can
+/// prove what it writes), filled from the file the env var names.
 fn embed(name: &str, var: &str) -> String {
     println!("cargo:rerun-if-env-changed={var}");
     let Some(p) = std::env::var(var).ok().map(PathBuf::from).and_then(|p| p.canonicalize().ok()) else {
         return format!(
-            "#[allow(dead_code)]\npub const {name}: Option<&[u8]> = None;\n#[allow(dead_code)]\npub const {name}_SIZE: u64 = 0;\n"
+            "#[allow(dead_code)]\npub const {name}: Option<&[u8]> = None;\n#[allow(dead_code)]\npub const {name}_SIZE: u64 = 0;\n#[allow(dead_code)]\npub const {name}_SHA256: &str = \"\";\n"
         );
     };
     println!("cargo:rerun-if-changed={}", p.display());
@@ -45,8 +47,9 @@ fn embed(name: &str, var: &str) -> String {
     let packed = miniz_oxide::deflate::compress_to_vec(&raw, 9);
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(format!("{name}.deflate"));
     std::fs::write(&out, &packed).unwrap();
+    let hash: String = Sha256::digest(&raw).iter().map(|b| format!("{b:02x}")).collect();
     format!(
-        "pub const {name}: Option<&[u8]> = Some(include_bytes!({:?}));\npub const {name}_SIZE: u64 = {};\n",
+        "pub const {name}: Option<&[u8]> = Some(include_bytes!({:?}));\npub const {name}_SIZE: u64 = {};\npub const {name}_SHA256: &str = {hash:?};\n",
         out.display().to_string(),
         raw.len()
     )

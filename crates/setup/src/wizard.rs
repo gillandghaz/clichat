@@ -77,10 +77,14 @@ pub struct Wizard {
     license_scroll: ScrollHandle,
     /// The Clichat already installed, if setup is updating it.
     existing: Option<Manifest>,
+    /// The existing installation's files, once checked.
+    health: Option<install::Health>,
+    /// Started by the app's updater: install straight away and reopen it.
+    pub auto: bool,
 }
 
 impl Wizard {
-    pub fn new(mode: Mode, dark: bool, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(mode: Mode, update: bool, dark: bool, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut w = Self {
             mode,
             dark,
@@ -96,6 +100,8 @@ impl Wizard {
             log: vec![],
             license_scroll: ScrollHandle::new(),
             existing: None,
+            health: None,
+            auto: false,
         };
         match mode {
             Mode::Install => {
@@ -105,6 +111,9 @@ impl Wizard {
                     w.dir = m.dir.clone();
                     w.start_menu = m.start_menu;
                     w.desktop = m.desktop;
+                    // An update from the app needs no questions: same folder, same choices.
+                    w.auto = update;
+                    w.check_health(m.clone(), cx);
                     w.existing = Some(m);
                 }
             }
@@ -154,6 +163,20 @@ impl Wizard {
             }),
             _ => Step::Welcome,
         };
+    }
+
+    /// Hashes the installed files in the background (tens of MB take a moment).
+    fn check_health(&mut self, m: Manifest, cx: &mut Context<Self>) {
+        let task = cx.background_executor().spawn(async move { install::check_health(&m) });
+        cx.spawn(async move |this, cx| {
+            let health = task.await;
+            this.update(cx, |this, cx| {
+                this.health = Some(health);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn check_claude(&mut self, cx: &mut Context<Self>) {
@@ -226,8 +249,15 @@ impl Wizard {
         };
         match self.mode {
             Mode::Install => {
-                let plan = Manifest { version: VERSION.into(), dir: self.dir.clone(), start_menu: self.start_menu, desktop: self.desktop };
-                std::thread::spawn(move || install::install(plan, send));
+                let plan = Manifest {
+                    version: VERSION.into(),
+                    dir: self.dir.clone(),
+                    start_menu: self.start_menu,
+                    desktop: self.desktop,
+                    ..Default::default()
+                };
+                let wait = self.auto;
+                std::thread::spawn(move || install::install(plan, wait, send));
             }
             Mode::Uninstall => {
                 let r = Removal { dir: self.dir.clone(), settings: self.remove_settings, history: self.remove_history };
@@ -247,6 +277,11 @@ impl Wizard {
                             }
                             Event::Done => {
                                 this.step = Step::Done;
+                                // An update reopens the app by itself.
+                                if this.auto {
+                                    install::launch(&this.dir);
+                                    cx.quit();
+                                }
                                 // SETUP_TEST_FINISH=1: press Finish by itself (without opening the app).
                                 #[cfg(debug_assertions)]
                                 if std::env::var("SETUP_TEST_FINISH").is_ok() {
@@ -489,12 +524,28 @@ impl Wizard {
                         .mb_5()
                         .child("Clichat runs the same claude command you use in the terminal, with your settings, memory and sign-in, and shows it as a chat you can read, search and navigate."),
                 )
-                .when_some(self.existing.clone(), |d, m| {
+                .when_some(self.existing.clone().filter(|_| !matches!(self.health, Some(install::Health::Damaged(_)))), |d, m| {
                     d.child(div().mb_3().child(self.note(
                         "retry",
                         c.accent,
-                        format!("Updates Clichat {} to {VERSION}", m.version),
+                        if m.version == VERSION { format!("Reinstalls Clichat {VERSION}") } else { format!("Updates Clichat {} to {VERSION}", m.version) },
                         Some(div().text_size(px(12.5)).text_color(c.ink2).child("Your chats and settings stay as they are.").into_any_element()),
+                        c,
+                    )))
+                })
+                .when_some(self.health.clone().filter(|h| matches!(h, install::Health::Damaged(_))), |d, h| {
+                    let install::Health::Damaged(files) = h else { return d };
+                    d.child(div().mb_3().child(self.note(
+                        "alert",
+                        c.warn,
+                        "Your Clichat installation is damaged",
+                        Some(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(c.ink2)
+                                .child(format!("Missing or changed: {}. Setup will replace them with checked copies.", files.join(", ")))
+                                .into_any_element(),
+                        ),
                         c,
                     )))
                 })
