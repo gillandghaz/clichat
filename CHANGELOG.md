@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A live status line while Claude works, like the terminal's: what it is doing
+  (thinking, writing, running a tool and its command), for how long, and how
+  many output tokens so far. The turn summary now includes the token count.
+- Tool rows appear as soon as Claude starts a tool call, with a stopwatch while
+  the tool runs.
+- Keep typing while Claude works: Enter queues the message and sends it when
+  Claude finishes; Ctrl+Enter (or "Send now" on a queued message) gives it to
+  Claude at its next step, as the terminal does.
+
 ## [0.2.0] - 2027-03-24
 
 First public release: a native desktop chat app for Claude Code, written in

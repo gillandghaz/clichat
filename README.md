@@ -40,6 +40,8 @@ its own.
 
 **Working**
 
+- A live status line while Claude works, like the terminal's: what it is doing (thinking, writing, running a tool), for how long, and how many tokens so far; tool rows appear as soon as a call starts, with a stopwatch.
+- Keep typing while Claude works: **Enter** queues the message for when it finishes, **Ctrl+Enter** gives it to Claude at its next step.
 - Permission requests answered inside the chat: allow once, allow for the session, or deny.
 - Folder, permission-mode, model and effort pickers; `@` to mention files, `/` for commands; attachments by drag and drop.
 - A usage meter for the 5-hour and weekly limits, and desktop notifications when Claude finishes or needs an answer while the window is in the background.
