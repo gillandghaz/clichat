@@ -209,13 +209,19 @@ impl Conversation {
         self.items.push(item);
     }
 
-    pub fn add_user(&mut self, text: &str, attachments: Vec<String>, images: usize) {
+    /// Starts counting a new turn: yours, or one the CLI starts by itself
+    /// (for instance when a background task finishes).
+    pub fn begin_turn(&mut self) {
         self.turn_errored = false;
         self.interrupted = false;
         self.turn_tokens = 0;
         self.msg_tokens = None;
         self.msg_chars = 0;
         self.msg_thinking = 0;
+    }
+
+    pub fn add_user(&mut self, text: &str, attachments: Vec<String>, images: usize) {
+        self.begin_turn();
         self.items.push(Item::User { text: text.to_string(), attachments, images });
     }
 
@@ -496,8 +502,29 @@ impl Conversation {
                     }
                 }
                 Some("task_notification") => {
-                    let done = matches!(ev["status"].as_str(), Some("completed" | "failed" | "killed" | "stopped" | "cancelled"));
+                    let status = ev["status"].as_str().unwrap_or("");
+                    let done = matches!(status, "completed" | "failed" | "killed" | "stopped" | "cancelled");
                     if done && let Some(id) = ev["task_id"].as_str() {
+                        // Work left in the background gets a note when it ends, as in the terminal.
+                        let background = self.background_tasks().iter().find(|t| t.id == id).map(|t| (t.kind, t.description.clone()));
+                        if let Some((kind, description)) = background {
+                            let what = match kind {
+                                TaskKind::Shell => "Background shell",
+                                TaskKind::Agent => "Background agent",
+                                TaskKind::Other => "Background task",
+                            };
+                            let how = match status {
+                                "completed" => "finished",
+                                "failed" => "failed",
+                                _ => "stopped",
+                            };
+                            let name = if description.is_empty() { ev["summary"].as_str().unwrap_or("").to_string() } else { description };
+                            self.items.push(Item::Notice(if name.is_empty() {
+                                format!("{what} {how}")
+                            } else {
+                                format!("{what} {how}: {name}")
+                            }));
+                        }
                         self.tasks.retain(|t| t.id != id);
                     }
                 }
@@ -797,6 +824,15 @@ mod tests {
         c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"c","status":"completed"}));
         c.apply(&json!({"type":"system","subtype":"task_notification","task_id":"d","status":"killed"}));
         assert_eq!(c.background_summary().as_deref(), Some("1 shell"));
+        let notes: Vec<_> = c
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Notice(n) => Some(n.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notes, ["Background shell finished: Watcher", "Background agent stopped: Review"]);
     }
 
     #[test]

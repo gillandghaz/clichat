@@ -890,6 +890,11 @@ impl ChatApp {
             Signal::SessionStarted(id) => self.session.id = Some(id),
             Signal::Status(t) => {
                 self.retry = None;
+                // Claude at work while Clichat thought it was idle: the CLI started a
+                // turn by itself (for instance after a background shell finished).
+                if !self.running && self.cli.is_some() {
+                    self.begin_cli_turn(cx);
+                }
                 self.status = t;
             }
             Signal::Delivered(ids) => self.delivered(&ids),
@@ -1205,6 +1210,16 @@ impl ChatApp {
 
     /* ---------------------------------------------------- keep going */
 
+    /// A turn the CLI started on its own: show it like any other, with the
+    /// status line, stopwatch and Esc to stop.
+    fn begin_cli_turn(&mut self, cx: &mut Context<Self>) {
+        self.running = true;
+        self.resume = None;
+        self.conv.begin_turn();
+        self.turn_started = Some(Instant::now());
+        self.start_ticker(cx);
+    }
+
     /// After a failed turn, plans to continue by itself, as the terminal does:
     /// soon after a connection or server problem (waiting longer each time),
     /// or when a usage limit resets. Stopping Claude yourself plans nothing.
@@ -1216,7 +1231,7 @@ impl ChatApp {
             self.resume_attempts = 0;
             return;
         }
-        if self.conv.interrupted {
+        if self.conv.interrupted || self.settings.no_auto_continue {
             return;
         }
         let kind = self.conv.items.iter().rev().find_map(|it| match it {
