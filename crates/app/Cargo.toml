@@ -1,0 +1,26 @@
+[package]
+name = "clichat"
+description = "Clichat: a desktop chat app for Claude Code"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+clichat-core = { path = "../core" }
+gpui-kit.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
+# Dates and times in the user's own time zone.
+jiff = "1.1"
+# Faster allocator for many small UI allocations.
+mimalloc = { version = "0.1", default-features = false }
+# Desktop notifications (Windows toasts, Linux freedesktop notifications).
+notify-rust = "4"
+
+[target.'cfg(windows)'.dependencies]
+# Registers the app's notification identity (HKCU, no admin rights).
+winreg = "0.55"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
