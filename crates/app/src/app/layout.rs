@@ -1112,7 +1112,9 @@ impl ChatApp {
                     .text_color(c.ink3)
                     .when(!names.is_empty(), |d| d.tooltip(tip(names.join("\n"), &[])))
                     .child(icon("terminal", c.ink3).size(px(13.)))
-                    .child(format!("{b} still running")),
+                    .child(format!("{b} still running"))
+                    .child(div().flex_1())
+                    .child(self.auto_continue_label(c)),
             );
         }
         // Sent with Ctrl+Enter, not read by Claude yet.
@@ -1245,6 +1247,25 @@ impl ChatApp {
             return div();
         }
         div().pl_5().pr(px(GUTTER)).flex_none().child(col)
+    }
+
+    /// The terminal-style mode note: whether Clichat will keep going by itself.
+    fn auto_continue_label(&self, c: Palette) -> Stateful<Div> {
+        let on = !self.settings.no_auto_continue;
+        div()
+            .id("auto-continue-mode")
+            .flex_none()
+            .text_size(px(11.5))
+            .text_color(if on { c.ink3 } else { c.warn })
+            .tooltip(tip(
+                if on {
+                    "Continues by itself when a usage limit resets or the connection comes back. Turn it off in Settings."
+                } else {
+                    "Won't continue by itself after a limit or a connection problem. Turn it on in Settings."
+                },
+                &[],
+            ))
+            .child(if on { "auto-continue on" } else { "auto-continue off" })
     }
 
     fn render_composer(&self, c: Palette, cx: &mut Context<Self>) -> Div {
@@ -1415,6 +1436,8 @@ impl ChatApp {
             .shadow_xl()
             .text_color(c.ink)
             .font_family(crate::style::SANS)
+            // Settings grows with its sections: on a short window it scrolls instead of leaving the frame.
+            .when(p.kind == PopupKind::Settings, |d| d.max_h(viewport.height - px(110.)).overflow_y_scroll())
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_popup(cx)));
         let title = |t: &'static str| {
             div().px_2().pt_1().pb_0p5().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(c.ink3).child(t)
@@ -1492,6 +1515,26 @@ impl ChatApp {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.settings.quiet = !this.settings.quiet;
                             this.settings.save();
+                            cx.notify();
+                        })),
+                    )
+                    .child(div().mt_1().pt_1p5().border_t_1().border_color(c.line2).child(title("Keep going")))
+                    .child(
+                        self.option_row(
+                            "auto-continue".into(),
+                            "retry",
+                            "Continue automatically".into(),
+                            "When a usage limit resets or the connection comes back, like the terminal".into(),
+                            !self.settings.no_auto_continue,
+                            false,
+                            c,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.settings.no_auto_continue = !this.settings.no_auto_continue;
+                            this.settings.save();
+                            if this.settings.no_auto_continue {
+                                this.resume = None;
+                            }
                             cx.notify();
                         })),
                     )

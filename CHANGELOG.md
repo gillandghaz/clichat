@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "auto-continue on" next to the background-task line, like the terminal's mode
+  notes, and a "Continue automatically" switch in Settings.
+- A note in the chat when a background shell or agent finishes, fails or stops.
+
+### Fixed
+
+- When Claude Code starts working by itself (for instance after a background
+  shell finishes), Clichat now shows it as a normal turn, with the status line,
+  stopwatch and Esc to stop. Its status used to appear next to the Effort chip.
+- The Settings popup stays inside the window and scrolls on short windows.
+
 ## [0.2.2] - 2027-04-07
 
 ### Fixed
