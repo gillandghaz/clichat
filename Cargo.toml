@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "crates/app", "crates/setup"]
+# Patched copies of dependencies; see third_party/README.md.
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.2.4"
@@ -28,3 +30,7 @@ opt-level = 3
 
 [profile.dev.build-override]
 opt-level = 3
+
+# Local fixes to upstream crates; see third_party/README.md.
+[patch.crates-io]
+gpui_platform_windows = { path = "third_party/gpui_platform_windows" }

@@ -15,7 +15,7 @@ remain under their own licenses.
 
 | Library | License |
 | --- | --- |
-| GPUI | Apache-2.0 |
+| GPUI | Apache-2.0 (`gpui_platform_windows` is a patched copy in `third_party/`, see its README) |
 | GPUI Kit / GPUI Component | Apache-2.0 |
 | notify-rust | MIT OR Apache-2.0 |
 | mimalloc (Rust bindings) | MIT |

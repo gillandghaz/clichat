@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: a white strip no longer stays at the bottom of the window when it is
+  restored from minimized after the screen's work area changed meanwhile (for
+  example when the taskbar started auto-hiding). The fix is a one-line patch to
+  GPUI's Windows platform crate, kept in `third_party/`.
+
 ## [0.2.4] - 2027-04-13
 
 ### Fixed
