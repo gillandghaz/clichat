@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! File navigation for the UI: folder contents (working-folder picker),
 //! file search for @-mentions, and reading attached images.
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The app's own preferences, saved as JSON in [`platform::app_data_dir`].
 //! (Claude Code's data in `~/.claude` is never stored here.)
 

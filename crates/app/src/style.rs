@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The design tokens: cool grey-green paper, dark ink, ultramarine accent,
 //! and a highlighter yellow reserved for "where I am now".
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The conversation model: turns stream-json events (live or from a saved
 //! session) into a list of items to draw. No UI code here, so it's testable.
 

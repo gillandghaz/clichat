@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gillandghaz and Clichat contributors
+#
 # Builds the Linux setup program: dist/clichat-setup-<version>-linux-x86_64
 #
 #   1. Clichat itself (release)

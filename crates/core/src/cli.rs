@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The `claude` CLI process.
 //!
 //! The app runs `claude -p` in stream-json mode: every line it prints is one

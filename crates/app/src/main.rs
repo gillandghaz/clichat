@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Clichat: a native Rust chat window for the Claude Code CLI.
 
 // No console window in Windows release builds.

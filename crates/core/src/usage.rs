@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Plan usage (the 5-hour session limit and the weekly limit).
 //!
 //! `/usage` runs locally inside the CLI: it costs no tokens and doesn't call a

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Themed tooltips with optional keyboard shortcuts (never the plain system tooltip).
 
 use crate::style::{Palette, palette};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Clichat Setup: one program that installs Clichat and, run with
 //! `--uninstall` (or as `uninstall.exe`), removes it again.
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Startup check: is the CLI installed, is the user signed in, which plan, and
 //! when does the sign-in expire. Uses `claude auth status --json`, which works offline.
 

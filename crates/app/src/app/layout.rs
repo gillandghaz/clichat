@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Window layout: sidebar, header, find bar, messages with the turn index,
 //! composer with attachments and menus, and the option pickers.
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Drawing the main window: sidebar, header, banners, messages, composer.
 
 use super::copy::copy_button;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! End-to-end check against the real CLI: sign-in status, then one short
 //! streamed turn. Run with: cargo run -p clichat-core --example smoke
 use clichat_core::{auth, cli, errors};

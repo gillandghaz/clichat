@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Embedded assets: the app's own icon set first, then GPUI Kit's bundle
 //! (which component internals such as checkboxes and scrollbars draw from).
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! The work behind the wizard: putting Clichat on disk, adding its shortcuts
 //! and its Settings › Apps entry, and taking all of it away again.
 //!

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Stage-B behaviour: option pickers, @ / menus, attachments, find, rename,
 //! star and delete. Drawing lives in `view.rs`.
 

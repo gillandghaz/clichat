@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Copy buttons that turn into a check mark for a moment after copying.
 //! One app-wide "last copied" key drives the check, so any button (message,
 //! reply, code block) can show it without owning state.

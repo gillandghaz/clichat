@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! UI-independent logic for Clichat, shared by the app and the installer.
 //!
 //! - [`cli`]: the `claude` CLI process and the stream-json protocol

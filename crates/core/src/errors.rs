@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Turning every failure into something a person can act on.
 //!
 //! Errors reach us from many places: starting the CLI, the sign-in check, API

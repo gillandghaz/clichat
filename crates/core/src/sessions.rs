@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Claude Code session history: ~/.claude/projects/<project-folder>/<id>.jsonl
 //!
 //! - `list_all` scans every project (cached per file by size + modified time,

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Everything that differs between Windows and Linux lives here, so the rest of
 //! the code stays platform-neutral.
 

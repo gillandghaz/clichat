@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Desktop notifications, shown when Claude finishes or needs an answer while
 //! the window is in the background.
 

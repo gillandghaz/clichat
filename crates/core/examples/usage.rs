@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gillandghaz and Clichat contributors
+
 //! Prints current plan usage. Runs locally in the CLI: no tokens are used.
 fn main() {
     match clichat_core::usage::fetch() {
