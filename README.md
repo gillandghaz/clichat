@@ -61,19 +61,28 @@ its own.
 
 ## Install
 
-Download the setup file for your system from the [Releases](../../releases) page.
+[![Download for Windows](https://img.shields.io/badge/Download-Windows-2b5797?style=for-the-badge)](https://github.com/gillandghaz/clichat/releases/latest/download/Clichat-Setup.exe)
+[![Download for Linux](https://img.shields.io/badge/Download-Linux-555555?style=for-the-badge)](https://github.com/gillandghaz/clichat/releases/latest/download/clichat-setup-linux-x86_64)
+
+The buttons always fetch the latest version. Older versions and release notes
+are on the [Releases](../../releases) page.
 
 <img src="docs/screenshots/setup.png" alt="The Clichat setup wizard: steps on the left, and a welcome page confirming that Claude Code was found." width="560">
 
-**Windows**: run `Clichat-Setup-<version>.exe`. It installs for your account
-only, without administrator rights, adds a Start menu entry (and a desktop
-shortcut if you want one) and registers an uninstaller in **Settings › Apps**.
+**Windows**: run `Clichat-Setup.exe`. It installs for your account only,
+without administrator rights, adds a Start menu entry (and a desktop shortcut
+if you want one) and registers an uninstaller in **Settings › Apps**.
+
+> [!NOTE]
+> The setup file is not code-signed, so Windows SmartScreen may say
+> *"Windows protected your PC"* and show *Unknown publisher*. If you downloaded
+> it from this repository, choose **More info**, then **Run anyway**.
 
 **Linux**: make the file executable and run it:
 
 ```sh
-chmod +x clichat-setup-<version>-linux-x86_64
-./clichat-setup-<version>-linux-x86_64
+chmod +x clichat-setup-linux-x86_64
+./clichat-setup-linux-x86_64
 ```
 
 It installs to `~/.local/opt/clichat`, adds a menu entry, and links a `clichat`
@@ -81,6 +90,14 @@ command into `~/.local/bin`.
 
 Running setup again updates Clichat in place and keeps your choices. If any step
 fails, everything it changed is undone.
+
+**Checking the download** (optional): every release lists the SHA-256 of each
+file in `SHA256SUMS.txt`. Compare it with yours:
+
+```sh
+certutil -hashfile Clichat-Setup.exe SHA256        # Windows
+sha256sum clichat-setup-linux-x86_64               # Linux
+```
 
 ### Uninstall
 

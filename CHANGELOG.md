@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Download buttons in the README that always fetch the latest setup file, and
+  a `SHA256SUMS.txt` with every release to check the downloads.
+
 ### Changed
 
 - Clichat is now free software under the GNU General Public License, version 3
