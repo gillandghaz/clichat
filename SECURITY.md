@@ -8,7 +8,10 @@ Only the latest release receives fixes.
 
 Please **do not open a public issue**. Use GitHub's private
 [security advisory form](../../security/advisories/new) for this repository
-instead, and include:
+instead. If that form isn't available, open an issue that only asks for a
+private way to get in touch, without any details of the problem.
+
+Please include:
 
 - what an attacker could do, and under which conditions;
 - steps or a proof of concept to reproduce it;

@@ -16,7 +16,9 @@ help are:
 2. Commit with [Conventional Commits](https://www.conventionalcommits.org/)
    (`feat(app): add turn index`, `fix(core): …`).
 3. Open a pull request with the template filled in. CI must pass: formatting,
-   Clippy, tests on Windows and Linux, `cargo-deny` and CodeQL.
+   Clippy, tests on Windows and Linux, and `cargo-deny` (licenses and security
+   advisories). CodeQL code scanning runs too once it is enabled for the
+   repository.
 4. The code owner reviews it; `main` only moves by fast-forward.
 
 Before pushing:
