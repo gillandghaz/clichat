@@ -194,6 +194,7 @@ fn api_error_text(event: &Value) -> Option<String> {
             || t.starts_with("Invalid API key")
             || t.starts_with("Credit balance is too low")
             || t.starts_with("Claude AI usage limit reached")
+            || t.starts_with("You've hit your")
             || t.contains("Please run /login")
     };
     (flagged || looks).then(|| if text.is_empty() { event["error"].to_string() } else { text })

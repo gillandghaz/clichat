@@ -138,7 +138,19 @@ pub fn classify(raw: &str) -> ErrorKind {
 
     if has(
         &t,
-        &["usage limit reached", "usage limit", "limit reached", "rate_limit_error", "rate limit", "api error: 429", "too many requests"],
+        &[
+            "usage limit reached",
+            "usage limit",
+            "limit reached",
+            // Current wording: "You've hit your 5-hour limit · resets 5:10pm (Asia/Bangkok)".
+            "hit your",
+            "5-hour limit",
+            "weekly limit",
+            "rate_limit_error",
+            "rate limit",
+            "api error: 429",
+            "too many requests",
+        ],
     ) {
         return ErrorKind::UsageLimit(limit_reset(raw));
     }
@@ -224,11 +236,18 @@ pub fn classify(raw: &str) -> ErrorKind {
 
 /// Reset time from "Claude AI usage limit reached|1797336000" style messages.
 pub fn limit_reset(raw: &str) -> Option<i64> {
-    raw.split('|')
+    // Older CLIs: "Claude AI usage limit reached|1765000000".
+    let stamped = raw
+        .split('|')
         .nth(1)
         .and_then(|s| s.trim().split(|c: char| !c.is_ascii_digit()).next())
         .and_then(|s| s.parse::<i64>().ok())
-        .filter(|&t| t > 1_000_000_000)
+        .filter(|&t| t > 1_000_000_000);
+    // Current ones: "… · resets 5:10pm (Asia/Bangkok)", "resets 3am", "resets Dec 18, 3am".
+    stamped.or_else(|| {
+        let at = raw.to_lowercase().find("resets")?;
+        crate::usage::parse_reset(raw[at + "resets".len()..].trim(), &jiff::ZonedDateTime::now())
+    })
 }
 
 /// Local time like "3:40 PM" or "Thu 9:00 AM" for a Unix timestamp.
@@ -371,6 +390,19 @@ pub fn explain(kind: ErrorKind, detail: impl Into<String>) -> Explained {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recognises_todays_limit_messages() {
+        for raw in
+            ["You've hit your 5-hour limit · resets 5:10pm (Asia/Bangkok)", "You've hit your weekly limit · resets 3am (Asia/Bangkok)"]
+        {
+            match classify(raw) {
+                ErrorKind::UsageLimit(Some(at)) => assert!(at > jiff::Timestamp::now().as_second() - 60, "reset should be ahead: {raw}"),
+                other => panic!("{raw} → {other:?}"),
+            }
+        }
+        assert!(matches!(classify("Claude AI usage limit reached|1765000000"), ErrorKind::UsageLimit(Some(1765000000))));
+    }
+
     use super::*;
 
     #[test]

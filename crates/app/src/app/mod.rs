@@ -1206,6 +1206,9 @@ impl ChatApp {
     /// soon after a connection or server problem (waiting longer each time),
     /// or when a usage limit resets. Stopping Claude yourself plans nothing.
     fn plan_resume(&mut self, error: bool, cx: &mut Context<Self>) {
+        // A limit arrives as an error message inside a turn the CLI may still
+        // call successful, so the error card counts too.
+        let error = error || self.conv.turn_errored;
         if !error {
             self.resume_attempts = 0;
             return;
@@ -1228,6 +1231,10 @@ impl ChatApp {
             }
             Some(ErrorKind::UsageLimit(Some(reset))) => {
                 self.resume = Some(Resume { at: reset.max(now) + 30, attempt: 1, limit: true });
+            }
+            // A limit without a readable reset time: look again every 15 minutes.
+            Some(ErrorKind::UsageLimit(None)) => {
+                self.resume = Some(Resume { at: now + 15 * 60, attempt: 1, limit: true });
             }
             _ => {}
         }

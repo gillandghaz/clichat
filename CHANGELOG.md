@@ -15,6 +15,12 @@ All notable changes to this project are documented here. The format follows
   Before, it appeared where it was typed, above the answer Claude was still
   writing to the previous message, which looked like a doubled reply.
 
+- Clichat now continues by itself after a usage limit resets. It didn't
+  recognise the current wording ("You've hit your 5-hour limit · resets
+  5:10pm"), couldn't read that reset time, and only planned to continue when
+  the CLI marked the turn as failed. When no reset time can be read, it now
+  looks again every 15 minutes.
+
 ### Changed
 
 - The status line and the rows under it sit a little higher above the message
