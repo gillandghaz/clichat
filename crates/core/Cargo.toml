@@ -13,3 +13,5 @@ async-channel.workspace = true
 dirs.workspace = true
 # Dates and times in the user's own time zone.
 jiff = "1.1"
+# Checks downloaded updates against their published SHA-256 (already in the tree).
+sha2 = "0.11"

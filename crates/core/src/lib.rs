@@ -11,6 +11,7 @@
 //! - [`errors`]: turning every failure into a clear explanation
 //! - [`platform`]: everything that differs between Windows and Linux
 //! - [`settings`]: the app's own preferences
+//! - [`update`]: checking for and fetching a newer release, verified
 //! - [`usage`]: plan usage (5-hour and weekly limits)
 
 pub mod auth;
@@ -21,4 +22,5 @@ pub mod fsnav;
 pub mod platform;
 pub mod sessions;
 pub mod settings;
+pub mod update;
 pub mod usage;

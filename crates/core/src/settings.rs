@@ -41,6 +41,10 @@ pub struct Settings {
     pub sidebar_hidden: bool,
     /// No desktop notifications.
     pub quiet: bool,
+    /// Never ask GitHub for a newer version.
+    pub no_update_checks: bool,
+    /// A version the person chose to skip; it is not offered again.
+    pub skip_version: Option<String>,
     /// Model list from the last CLI handshake, so the picker works before the CLI starts.
     pub models: Vec<ModelInfo>,
 }

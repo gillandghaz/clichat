@@ -104,7 +104,16 @@ pub enum Fix {
     Compact,
     UseDefaultModel,
     ChooseFolder,
-    OpenUrl { label: &'static str, url: &'static str },
+    OpenUrl {
+        label: &'static str,
+        url: &'static str,
+    },
+    /// Download, verify and install the offered version.
+    Update,
+    /// Open the offered version's release notes.
+    ReleaseNotes,
+    /// Don't offer this version again.
+    SkipUpdate,
 }
 
 /// An error ready to show: title, cause, steps and buttons.
