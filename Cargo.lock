@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "clichat"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clichat-core",
  "dirs 7.0.0",
@@ -961,18 +961,19 @@ dependencies = [
 
 [[package]]
 name = "clichat-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-channel",
  "dirs 7.0.0",
  "jiff 1.1.1",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "clichat-setup"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-channel",
  "clichat-core",
@@ -982,6 +983,7 @@ dependencies = [
  "mslnk",
  "serde",
  "serde_json",
+ "sha2",
  "winreg",
  "winresource",
 ]

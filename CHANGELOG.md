@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-04-03
+
 ### Added
 
 - A live status line while Claude works, like the terminal's: what it is doing
@@ -18,6 +20,23 @@ All notable changes to this project are documented here. The format follows
 - Keep typing while Claude works: Enter queues the message and sends it when
   Claude finishes; Ctrl+Enter (or "Send now" on a queued message) gives it to
   Claude at its next step, as the terminal does.
+- Keeps going like the terminal: the CLI's own retries show a countdown, and
+  after a connection or server failure Clichat continues by itself (after 10 s,
+  then longer), or when a usage limit resets. "Continue now", "Cancel" and Esc
+  are always there; stopping Claude yourself plans nothing.
+- Updates: Clichat offers a newer version in a banner (Update, What's new, Skip
+  this version), downloads it only when you press Update, checks its size and
+  SHA-256 against the release, installs it and reopens. It can be turned off in
+  Settings.
+- Setup verifies everything it writes against SHA-256 checksums, records them,
+  and repairs an existing installation whose files are missing or damaged.
+
+### Fixed
+
+- Windows: Clichat and its setup no longer need the Visual C++ Redistributable
+  (`VCRUNTIME140.dll`) on a fresh system.
+- Linux: the setup file is built for glibc 2.35, so it also runs on Ubuntu 22.04
+  and Debian 12.
 
 ## [0.2.0] - 2027-03-24
 
@@ -48,5 +67,6 @@ Rust with GPUI, for Windows and Linux.
 - Clichat is free software under the GNU General Public License, version 3 or
   later. Contributions are welcome; see CONTRIBUTING.md.
 
-[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/gillandghaz/clichat/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/gillandghaz/clichat/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/gillandghaz/clichat/releases/tag/v0.2.0
