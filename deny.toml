@@ -21,7 +21,6 @@ allow = [
     "CC0-1.0",
     "ISC",
     "MPL-2.0",
-    "NCSA",
     "Unicode-3.0",
     "Unlicense",
     "Zlib",
@@ -35,6 +34,8 @@ ignore = true
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
+# The crates point at each other by path; none of them is published.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"
