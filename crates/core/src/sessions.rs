@@ -462,6 +462,6 @@ The Smart App Control setting was turned on by Windows itself after evaluation.
     #[test]
     fn project_name_matches_cli() {
         assert_eq!(project_name(r"C:\Users\alice"), "C--Users-alice");
-        assert_eq!(project_name("/home/ayaka/code"), "-home-ayaka-code");
+        assert_eq!(project_name("/home/user/code"), "-home-user-code");
     }
 }
