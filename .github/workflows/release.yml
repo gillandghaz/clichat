@@ -52,6 +52,16 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Copies under names without the version, so the README's download
+      # links (releases/latest/download/<name>) always get the newest one.
+      - name: Add copies with stable names
+        run: |
+          cp dist/Clichat-Setup-*.exe dist/Clichat-Setup.exe
+          cp dist/clichat-setup-*-linux-x86_64 dist/clichat-setup-linux-x86_64
+      # The setup files aren't code-signed; checksums let people verify them.
+      - name: Write SHA-256 checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Create a draft release with the setup files
         env:
           GH_TOKEN: ${{ github.token }}
