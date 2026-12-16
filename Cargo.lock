@@ -978,7 +978,7 @@ dependencies = [
  "clichat-core",
  "dirs 6.0.0",
  "gpui-kit",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "mslnk",
  "serde",
  "serde_json",
