@@ -18,7 +18,7 @@ miniz_oxide = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 # Settings › Apps entry and the notification identity (HKCU, no admin rights).
-winreg = "0.55"
+winreg = "0.56"
 # Start menu and desktop shortcuts (.lnk), written without COM or PowerShell.
 mslnk = "0.1"
 
