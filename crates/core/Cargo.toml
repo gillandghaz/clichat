@@ -1,0 +1,14 @@
+[package]
+name = "clichat-core"
+description = "UI-independent logic for Clichat: the claude CLI process, session history, files, sign-in and errors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+async-channel.workspace = true
+dirs.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
