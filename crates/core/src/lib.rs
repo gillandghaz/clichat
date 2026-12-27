@@ -3,10 +3,12 @@
 //! - [`cli`]: the `claude` CLI process and the stream-json protocol
 //! - [`conversation`]: stream-json events → the items a chat view draws
 //! - [`sessions`]: session history in `~/.claude/projects`
+//! - [`auth`]: sign-in and plan check
 //! - [`errors`]: turning every failure into a clear explanation
 //! - [`platform`]: everything that differs between Windows and Linux
 //! - [`settings`]: the app's own preferences
 
+pub mod auth;
 pub mod cli;
 pub mod conversation;
 pub mod errors;
