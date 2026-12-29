@@ -3,6 +3,7 @@
 //! - [`cli`]: the `claude` CLI process and the stream-json protocol
 //! - [`conversation`]: stream-json events → the items a chat view draws
 //! - [`sessions`]: session history in `~/.claude/projects`
+//! - [`fsnav`]: folders, @-mention file search, image attachments
 //! - [`auth`]: sign-in and plan check
 //! - [`errors`]: turning every failure into a clear explanation
 //! - [`platform`]: everything that differs between Windows and Linux
@@ -12,6 +13,7 @@ pub mod auth;
 pub mod cli;
 pub mod conversation;
 pub mod errors;
+pub mod fsnav;
 pub mod platform;
 pub mod sessions;
 pub mod settings;
