@@ -8,6 +8,7 @@
 //! - [`errors`]: turning every failure into a clear explanation
 //! - [`platform`]: everything that differs between Windows and Linux
 //! - [`settings`]: the app's own preferences
+//! - [`usage`]: plan usage (5-hour and weekly limits)
 
 pub mod auth;
 pub mod cli;
@@ -17,3 +18,4 @@ pub mod fsnav;
 pub mod platform;
 pub mod sessions;
 pub mod settings;
+pub mod usage;
