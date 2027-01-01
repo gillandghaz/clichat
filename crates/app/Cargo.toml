@@ -14,7 +14,7 @@ dirs.workspace = true
 # Dates and times in the user's own time zone.
 jiff = "1.1"
 # Faster allocator for many small UI allocations.
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
 # Desktop notifications (Windows toasts, Linux freedesktop notifications).
 notify-rust = "4"
 
